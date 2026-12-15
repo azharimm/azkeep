@@ -4,6 +4,7 @@
  * formatting. Trash (`deleted_at`) is always excluded from regular lists and
  * search. Archived notes stay hidden in browse mode but are included in search.
  */
+import { TRASH_RETENTION_DAYS, TRASH_RETENTION_MS } from '@/shared/constants'
 import type { Note, RecoveryDraft } from '@/shared/schemas'
 import type { TranslationKey, TranslationVars } from './i18n'
 import { sortNotesForDisplay } from './idb'
@@ -27,6 +28,55 @@ export function isArchived(note: Note): boolean {
 export function isConflictCopy(note: Note): boolean {
   return note.conflict_of_id !== null
 }
+
+/** Archived notes visible in the Archive collection (Trash wins when both are set). */
+export function listArchivedNotes(notes: readonly Note[]): Note[] {
+  return sortNotesForDisplay(notes.filter((note) => isArchived(note)))
+}
+
+/** Trashed notes ordered by most recently deleted first (all based on server `deleted_at`). */
+export function listTrashedNotes(notes: readonly Note[]): Note[] {
+  return [...notes]
+    .filter(isTrashed)
+    .sort((a, b) => {
+      const aTime = a.deleted_at ? Date.parse(a.deleted_at) : 0
+      const bTime = b.deleted_at ? Date.parse(b.deleted_at) : 0
+      if (aTime !== bTime) return bTime - aTime
+      return a.id.localeCompare(b.id)
+    })
+}
+
+export interface TrashRetentionInfo {
+  deletedAt: Date
+  expiresAt: Date
+  expiresAtIso: string
+  daysRemaining: number
+  expired: boolean
+}
+
+/**
+ * Client-side explanation of the 30-day Trash window. The deletion timestamp is
+ * always the server-provided `deleted_at`; this never extends or resets it.
+ */
+export function trashRetentionInfo(
+  deletedAtIso: string,
+  now: Date = new Date(),
+): TrashRetentionInfo | null {
+  const deletedAt = new Date(deletedAtIso)
+  if (Number.isNaN(deletedAt.getTime())) return null
+  const expiresAt = new Date(deletedAt.getTime() + TRASH_RETENTION_MS)
+  const remainingMs = expiresAt.getTime() - now.getTime()
+  const dayMs = 24 * 60 * 60 * 1000
+  return {
+    deletedAt,
+    expiresAt,
+    expiresAtIso: expiresAt.toISOString(),
+    daysRemaining: Math.max(0, Math.ceil(remainingMs / dayMs)),
+    expired: remainingMs <= 0,
+  }
+}
+
+export { TRASH_RETENTION_DAYS }
 
 export function noteSearchText(note: Note): string {
   const parts: string[] = [note.title]

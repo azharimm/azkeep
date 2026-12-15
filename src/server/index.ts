@@ -5,13 +5,15 @@ import type { AppContext } from './env'
 import { ApiHttpError, errorJson } from './http'
 import { accountRoutes } from './routes/account'
 import { authRoutes } from './routes/auth'
+import { dataRoutes } from './routes/data'
 import { labelsRoutes } from './routes/labels'
 import { notesRoutes } from './routes/notes'
 
 /**
  * Hono API mounted at /api/* on the same Worker as the TanStack Start app.
- * Phase 2 exposes Google OIDC auth, session management, conditional notes CRUD,
- * labels, preferences, and incremental sync for the interactive workspace.
+ * Phase 3 exposes Google OIDC auth, session management, conditional notes CRUD,
+ * labels, archive/trash lifecycle, incremental sync, versioned JSON export/import,
+ * preferences, reauth-gated account deletion, and scheduled housekeeping.
  * Every response is no-store.
  */
 export const app = new Hono<AppContext>().basePath('/api')
@@ -27,7 +29,7 @@ app.get('/health', (c) =>
     {
       ok: true,
       service: APP_NAME,
-      phase: 2,
+      phase: 3,
       time: new Date().toISOString(),
     },
     200,
@@ -39,6 +41,7 @@ app.route('/auth', authRoutes)
 app.route('/notes', notesRoutes)
 app.route('/labels', labelsRoutes)
 app.route('/account', accountRoutes)
+app.route('/', dataRoutes)
 
 app.notFound((c) => errorJson(c, 404, API_ERROR_CODES.NOT_FOUND, 'API route not found.'))
 

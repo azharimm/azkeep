@@ -11,6 +11,10 @@ import {
 } from '@/shared/constants'
 import type { AccountQuota } from '@/shared/quota'
 import type {
+  AccountDeleteResult,
+  ExportEnvelope,
+  ImportCommitResult,
+  ImportPreview,
   Label,
   LabelCreateInput,
   LabelRenameInput,
@@ -19,6 +23,7 @@ import type {
   NoteMutationMeta,
   NoteUpdateInput,
   NoteUpdateResponse,
+  ReauthStatus,
   SyncResponse,
   UserProfile,
 } from '@/shared/schemas'
@@ -231,6 +236,29 @@ export class ApiClient {
 
   deleteLabel(labelId: string, input: { operation_id: string }): Promise<ApiResult<{ deleted: true; id: string }>> {
     return this.request(`/api/labels/${encodeURIComponent(labelId)}`, { method: 'DELETE', body: input })
+  }
+
+  exportData(): Promise<ApiResult<{ export: ExportEnvelope }>> {
+    return this.request('/api/export')
+  }
+
+  importPreview(payload: ExportEnvelope): Promise<ApiResult<ImportPreview>> {
+    return this.request('/api/import/preview', { method: 'POST', body: { payload } })
+  }
+
+  importCommit(operationId: string, payload: ExportEnvelope): Promise<ApiResult<ImportCommitResult>> {
+    return this.request('/api/import/commit', {
+      method: 'POST',
+      body: { operation_id: operationId, payload },
+    })
+  }
+
+  getReauthStatus(): Promise<ApiResult<ReauthStatus>> {
+    return this.request('/api/auth/reauth/status')
+  }
+
+  deleteAccount(confirmation: 'DELETE'): Promise<ApiResult<AccountDeleteResult>> {
+    return this.request('/api/account/delete', { method: 'POST', body: { confirmation } })
   }
 }
 

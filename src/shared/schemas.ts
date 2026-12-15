@@ -344,6 +344,8 @@ export const exportEnvelopeSchema = z
     version: z.literal(EXPORT_VERSION),
     exported_at: isoDateTimeSchema,
     includes_pending: z.boolean().default(false),
+    /** Optional plain-language reminder that the file contains private personal data. */
+    notice: z.string().max(500).optional(),
     labels: z.array(labelSchema).max(BETA_LIMITS.maxLabelsPerAccount),
     notes: z.array(noteSchema).max(BETA_LIMITS.maxNotesPerAccount),
   })
@@ -399,6 +401,14 @@ export const exportEnvelopeSchema = z
 
 export type ExportEnvelope = z.infer<typeof exportEnvelopeSchema>
 
+export const exportResponseSchema = z.strictObject({
+  export: exportEnvelopeSchema,
+})
+
+export const importPreviewRequestSchema = z.strictObject({
+  payload: exportEnvelopeSchema,
+})
+
 export const importCommitSchema = z.strictObject({
   operation_id: uuidSchema,
   payload: exportEnvelopeSchema,
@@ -414,3 +424,40 @@ export const importPreviewSchema = z.strictObject({
 })
 
 export type ImportPreview = z.infer<typeof importPreviewSchema>
+
+export const importCommitResultSchema = z.strictObject({
+  operation_id: uuidSchema,
+  imported: z.strictObject({
+    total_notes: z.number().int().min(0),
+    active_notes: z.number().int().min(0),
+    archived_notes: z.number().int().min(0),
+    trashed_notes: z.number().int().min(0),
+    labels: z.number().int().min(0),
+    labels_created: z.number().int().min(0),
+    labels_reused: z.number().int().min(0),
+    bytes: z.number().int().min(0),
+  }),
+  preview: importPreviewSchema,
+})
+
+export type ImportCommitResult = z.infer<typeof importCommitResultSchema>
+
+export const accountDeleteSchema = z.strictObject({
+  confirmation: z.literal('DELETE'),
+})
+export type AccountDeleteInput = z.infer<typeof accountDeleteSchema>
+
+export const accountDeleteResultSchema = z.strictObject({
+  deleted: z.literal(true),
+  purge_after: isoDateTimeSchema,
+})
+export type AccountDeleteResult = z.infer<typeof accountDeleteResultSchema>
+
+export const reauthStatusSchema = z.strictObject({
+  reauth_valid: z.boolean(),
+  reauth_at: isoDateTimeSchema.nullable(),
+  expires_at: isoDateTimeSchema.nullable(),
+  window_ms: z.number().int().min(1),
+})
+
+export type ReauthStatus = z.infer<typeof reauthStatusSchema>

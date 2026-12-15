@@ -60,6 +60,10 @@ class BunSqliteStatement {
     return new BunSqliteStatement(this.sqlite, this.sql, values.map(toSqlValue))
   }
 
+  async asBatchResult<T>() {
+    return /^\s*(SELECT|WITH|PRAGMA)\b/i.test(this.sql) ? this.all<T>() : this.run<T>()
+  }
+
   async first<T = unknown>(columnName?: string): Promise<T | null> {
     const stmt = this.sqlite.prepare(this.sql)
     const row = stmt.get(...this.params) as Record<string, unknown> | null
@@ -116,7 +120,14 @@ class BunSqliteD1 {
     this.db.exec('BEGIN IMMEDIATE')
     try {
       for (const statement of statements) {
-        results.push((await statement.run<T>()) as { success: boolean; results: T[]; meta: D1Meta })
+        // D1 batch returns rows for SELECT/WITH/PRAGMA statements and write metadata otherwise.
+        results.push(
+          (await statement.asBatchResult<T>()) as {
+            success: boolean
+            results: T[]
+            meta: D1Meta
+          },
+        )
       }
       this.db.exec('COMMIT')
     } catch (error) {

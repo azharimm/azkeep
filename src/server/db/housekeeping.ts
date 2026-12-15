@@ -1,19 +1,28 @@
 import { OPERATION_LEDGER_TTL_DAYS, TOMBSTONE_RETENTION_DAYS, TRASH_RETENTION_MS } from '@/shared/constants'
-import { allocateSeq, type NoteRow, type TombstoneRow } from './data'
+import { allocateSeq, type NoteRow, type TombstoneRow, type UserRow } from './data'
+import { identityHashFor } from './users'
 
 export interface HousekeepingSummary {
   expiredTrashPurged: number
   tombstonesPurged: number
+  accountsPurged: number
   sessionsPurged: number
   ledgerPurged: number
   rateLimitsPurged: number
 }
 
+interface PurgeAccountRow extends UserRow {
+  purge_after: string | null
+}
+
 /**
- * Daily server-side housekeeping (Phase 1 subset):
+ * Daily server-side housekeeping (Phase 3):
  * - purge notes that have been in Trash for 30 days (server clock) and emit a tombstone;
  * - purge sync tombstones older than the 30-day retention window and advance the per-user
  *   `min_retained_seq` floor so stale cursors must perform a full resync;
+ * - purge active data (notes, labels, links, sync counters, ledger, sessions) for accounts
+ *   marked deleted, while keeping the `deletion_ledger` identity tombstone forever; the daily
+ *   cron run guarantees deletion data is cleaned within 24 hours of the delete;
  * - purge expired sessions, old operation-ledger rows, and expired auth rate-limit buckets.
  */
 export async function runHousekeeping(db: D1Database, nowMs = Date.now()): Promise<HousekeepingSummary> {
@@ -84,6 +93,62 @@ export async function runHousekeeping(db: D1Database, nowMs = Date.now()): Promi
       .run()
   }
 
+  // Accounts marked deleted are purged on the next daily run (<= 24h). The deletion ledger
+  // row has no foreign key and is intentionally preserved to block resurrection forever.
+  let accountsPurged = 0
+  const deletedAccounts = await db
+    .prepare(
+      `SELECT u.*, dl.purge_after AS purge_after
+       FROM users u
+       LEFT JOIN deletion_ledger dl ON dl.user_id = u.id
+       WHERE u.deleted_at IS NOT NULL AND u.deleted_at <= ?
+       ORDER BY u.deleted_at ASC, u.id ASC
+       LIMIT 100`,
+    )
+    .bind(nowIso)
+    .all<PurgeAccountRow>()
+
+  for (const account of deletedAccounts.results ?? []) {
+    // Ensure the ledger entry exists even for accounts soft-deleted outside the normal flow.
+    if (!account.purge_after) {
+      await db
+        .prepare(
+          `INSERT OR IGNORE INTO deletion_ledger (user_id, deleted_at, purge_after, identity_hash)
+           VALUES (?, ?, ?, ?)`,
+        )
+        .bind(
+          account.id,
+          account.deleted_at,
+          new Date(Date.parse(account.deleted_at as string) + 24 * 60 * 60 * 1000).toISOString(),
+          await identityHashFor(account.oidc_issuer, account.oidc_sub),
+        )
+        .run()
+    } else {
+      const existingLedger = await db
+        .prepare('SELECT identity_hash FROM deletion_ledger WHERE user_id = ?')
+        .bind(account.id)
+        .first<{ identity_hash: string | null }>()
+      if (!existingLedger?.identity_hash) {
+        await db
+          .prepare('UPDATE deletion_ledger SET identity_hash = ? WHERE user_id = ?')
+          .bind(await identityHashFor(account.oidc_issuer, account.oidc_sub), account.id)
+          .run()
+      }
+    }
+
+    await db.batch([
+      db.prepare('DELETE FROM note_labels WHERE user_id = ?').bind(account.id),
+      db.prepare('DELETE FROM notes WHERE user_id = ?').bind(account.id),
+      db.prepare('DELETE FROM labels WHERE user_id = ?').bind(account.id),
+      db.prepare('DELETE FROM sync_tombstones WHERE user_id = ?').bind(account.id),
+      db.prepare('DELETE FROM operation_ledger WHERE user_id = ?').bind(account.id),
+      db.prepare('DELETE FROM user_sync_counters WHERE user_id = ?').bind(account.id),
+      db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(account.id),
+      db.prepare('DELETE FROM users WHERE id = ? AND deleted_at IS NOT NULL').bind(account.id),
+    ])
+    accountsPurged += 1
+  }
+
   const sessionsResult = await db
     .prepare('DELETE FROM sessions WHERE expires_at <= ?')
     .bind(nowIso)
@@ -100,6 +165,7 @@ export async function runHousekeeping(db: D1Database, nowMs = Date.now()): Promi
   return {
     expiredTrashPurged,
     tombstonesPurged,
+    accountsPurged,
     sessionsPurged: Number(sessionsResult.meta?.changes ?? 0),
     ledgerPurged: Number(ledgerResult.meta?.changes ?? 0),
     rateLimitsPurged: Number(rateLimitResult.meta?.changes ?? 0),

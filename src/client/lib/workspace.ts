@@ -15,12 +15,17 @@ import { ApiClient as Client, isUnauthorizedResult } from './api'
 import { syncUserNotes, loadOfflineCache } from './sync'
 import {
   broadcastUserEvent,
+  deleteCachedLabel,
+  deleteCachedNotes,
   openUserChannel,
   putCachedLabel,
+  putCachedNote,
   readUserCache,
   type UserCacheSnapshot,
 } from './idb'
 import {
+  deleteAccountAndClearAccount,
+  discardLocalAccount,
   logoutAndClearAccount,
   reconcileAuthenticatedUser,
   watchAuthEventsForUser,
@@ -36,7 +41,7 @@ import {
   markConflictResolved as markStoredConflictResolved,
   readResolvedConflictIds,
 } from './conflict-resolution'
-import type { Label, Note, RecoveryDraft, UserProfile } from '@/shared/schemas'
+import type { AccountDeleteResult, Label, Note, RecoveryDraft, UserProfile } from '@/shared/schemas'
 
 export type WorkspacePhase = 'loading' | 'ready' | 'offline_no_cache' | 'redirect_auth'
 
@@ -67,7 +72,21 @@ export interface WorkspaceValue extends WorkspaceState {
   syncNow: () => Promise<void>
   reconnect: () => Promise<void>
   createLabel: (name: string) => Promise<ApiResult<{ label: Label }>>
+  renameLabel: (labelId: string, name: string) => Promise<ApiResult<{ label: Label }>>
+  deleteLabel: (labelId: string) => Promise<ApiResult<{ deleted: true; id: string }>>
+  mutateNoteLifecycle: (
+    note: Pick<Note, 'id' | 'revision'>,
+    action: 'archive' | 'unarchive' | 'trash' | 'restore',
+  ) => Promise<ApiResult<{ note: Note }>>
+  deleteNotePermanently: (note: Pick<Note, 'id' | 'revision'>) => Promise<ApiResult<{ deleted: true; id: string }>>
+  saveProfilePreferences: (prefs: {
+    lang?: UserProfile['lang']
+    theme?: UserProfile['theme']
+  }) => Promise<ApiResult<{ user: UserProfile }>>
   logoutAndClear: () => Promise<LogoutResult>
+  /** Explicit local-only logout used offline with an acknowledgment. */
+  logoutLocalAndClear: () => Promise<LogoutResult>
+  deleteAccountAndClear: () => Promise<ApiResult<AccountDeleteResult>>
   /** Local-only dismissal of a conflict pair ("Keep both"). */
   resolvedConflictIds: string[]
   markConflictResolved: (copyId: string) => void
@@ -542,6 +561,131 @@ export function useWorkspace(): WorkspaceValue {
     [api, refreshCache],
   )
 
+  const renameLabel = useCallback(
+    async (labelId: string, name: string): Promise<ApiResult<{ label: Label }>> => {
+      const result = await api.renameLabel(labelId, {
+        operation_id: crypto.randomUUID(),
+        name: name.trim(),
+      })
+      if (result.ok) {
+        const uid = profileRef.current?.id
+        if (uid) {
+          try {
+            await putCachedLabel(uid, result.data.label)
+            broadcastUserEvent({ type: 'labels_changed', user_id: uid, at: new Date().toISOString() })
+          } catch {
+            // The server accepted the rename; the next sync repairs the cache.
+          }
+          await refreshCache()
+        }
+      }
+      return result
+    },
+    [api, refreshCache],
+  )
+
+  const deleteLabel = useCallback(
+    async (labelId: string): Promise<ApiResult<{ deleted: true; id: string }>> => {
+      const result = await api.deleteLabel(labelId, { operation_id: crypto.randomUUID() })
+      if (result.ok) {
+        const uid = profileRef.current?.id
+        if (uid) {
+          try {
+            await deleteCachedLabel(uid, labelId)
+            broadcastUserEvent({ type: 'labels_changed', user_id: uid, at: new Date().toISOString() })
+            broadcastUserEvent({ type: 'notes_changed', user_id: uid, note_ids: [], at: new Date().toISOString() })
+          } catch {
+            // The server accepted the delete; the next sync repairs the cache.
+          }
+          await refreshCache()
+        }
+      }
+      return result
+    },
+    [api, refreshCache],
+  )
+
+  const mutateNoteLifecycle = useCallback(
+    async (
+      note: Pick<Note, 'id' | 'revision'>,
+      action: 'archive' | 'unarchive' | 'trash' | 'restore',
+    ): Promise<ApiResult<{ note: Note }>> => {
+      const result = await api.mutateNoteLifecycle(note.id, action, {
+        operation_id: crypto.randomUUID(),
+        base_revision: note.revision,
+      })
+      if (result.ok) {
+        const uid = profileRef.current?.id
+        if (uid) {
+          try {
+            await putCachedNote(uid, result.data.note)
+            broadcastUserEvent({ type: 'notes_changed', user_id: uid, note_ids: [result.data.note.id], at: new Date().toISOString() })
+          } catch {
+            // The server accepted the change; the next sync repairs the cache.
+          }
+          await refreshCache()
+        }
+      }
+      return result
+    },
+    [api, refreshCache],
+  )
+
+  const deleteNotePermanently = useCallback(
+    async (note: Pick<Note, 'id' | 'revision'>): Promise<ApiResult<{ deleted: true; id: string }>> => {
+      const result = await api.deleteNote(note.id, {
+        operation_id: crypto.randomUUID(),
+        base_revision: note.revision,
+      })
+      if (result.ok) {
+        const uid = profileRef.current?.id
+        if (uid) {
+          try {
+            await deleteCachedNotes(uid, [note.id])
+            broadcastUserEvent({ type: 'notes_changed', user_id: uid, note_ids: [note.id], at: new Date().toISOString() })
+          } catch {
+            // The server accepted the permanent delete; the next sync repairs the cache.
+          }
+          await refreshCache()
+        }
+      }
+      return result
+    },
+    [api, refreshCache],
+  )
+
+  const saveProfilePreferences = useCallback(
+    async (prefs: {
+      lang?: UserProfile['lang']
+      theme?: UserProfile['theme']
+    }): Promise<ApiResult<{ user: UserProfile }>> => {
+      const result = await api.updatePreferences(prefs)
+      if (result.ok) {
+        const user = result.data.user
+        const current = profileRef.current
+        if (current && current.id === user.id) {
+          writeStoredProfile(user)
+          profileRef.current = user
+          setState((prev) => (prev.profile?.id === user.id ? { ...prev, profile: user } : prev))
+        }
+      }
+      return result
+    },
+    [api],
+  )
+
+  const resetAfterSignOut = useCallback((userId: string): void => {
+    clearStoredProfile()
+    clearResolvedConflictIds(userId)
+    profileRef.current = null
+    setResolvedConflictIds([])
+    setState((prev) => ({
+      ...INITIAL_STATE,
+      navigatorOnline: prev.navigatorOnline,
+      phase: 'loading',
+    }))
+  }, [])
+
   const logoutAndClear = useCallback(async (): Promise<LogoutResult> => {
     const profile = profileRef.current
     if (!profile) {
@@ -561,17 +705,47 @@ export function useWorkspace(): WorkspaceValue {
     }
     const result = await logoutAndClearAccount(profile.id, api)
     if (!result.ok) return result
-    clearStoredProfile()
-    clearResolvedConflictIds(profile.id)
-    profileRef.current = null
-    setResolvedConflictIds([])
-    setState((prev) => ({
-      ...INITIAL_STATE,
-      navigatorOnline: prev.navigatorOnline,
-      phase: 'loading',
-    }))
+    resetAfterSignOut(profile.id)
     return result
-  }, [api])
+  }, [api, resetAfterSignOut])
+
+  const logoutLocalAndClear = useCallback(async (): Promise<LogoutResult> => {
+    const profile = profileRef.current
+    if (!profile) {
+      return {
+        ok: false,
+        error: { code: API_ERROR_CODES.UNAUTHORIZED, message: 'No active session.' },
+      }
+    }
+    await discardLocalAccount(profile.id)
+    resetAfterSignOut(profile.id)
+    return { ok: true }
+  }, [resetAfterSignOut])
+
+  const deleteAccountAndClear = useCallback(async (): Promise<ApiResult<AccountDeleteResult>> => {
+    const profile = profileRef.current
+    if (!profile) {
+      return {
+        ok: false,
+        status: 401,
+        error: { code: API_ERROR_CODES.UNAUTHORIZED, message: 'No active session.' },
+      }
+    }
+    if (!navigatorOnlineRef.current) {
+      return {
+        ok: false,
+        status: null,
+        error: {
+          code: CLIENT_ERROR_CODES.OFFLINE_READ_ONLY,
+          message: 'You are offline. Deleting the account requires the server.',
+        },
+      }
+    }
+    const result = await deleteAccountAndClearAccount(profile.id, api)
+    if (!result.ok) return result
+    resetAfterSignOut(profile.id)
+    return result
+  }, [api, resetAfterSignOut])
 
   const markConflictResolved = useCallback((copyId: string): void => {
     const uid = profileRef.current?.id
@@ -598,7 +772,14 @@ export function useWorkspace(): WorkspaceValue {
     syncNow,
     reconnect,
     createLabel,
+    renameLabel,
+    deleteLabel,
+    mutateNoteLifecycle,
+    deleteNotePermanently,
+    saveProfilePreferences,
     logoutAndClear,
+    logoutLocalAndClear,
+    deleteAccountAndClear,
     resolvedConflictIds,
     markConflictResolved,
   }

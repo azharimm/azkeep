@@ -3,7 +3,9 @@ import {
   Archive,
   Download,
   FileText,
+  Info,
   LogOut,
+  RefreshCw,
   Settings,
   Tags,
   Trash2,
@@ -13,6 +15,7 @@ import { useState, type ReactNode } from 'react'
 import { Modal } from '@/client/components/modal'
 import { LanguageSwitch, ThemeToggle } from '@/client/components/toggles'
 import { draftsBackupText, downloadJsonText } from '@/client/lib/download'
+import { describeLogoutPolicy } from '@/client/lib/logout-options'
 import { usePreferences } from '@/client/lib/preferences'
 import type { WorkspaceValue } from '@/client/lib/workspace'
 import type { UserProfile } from '@/shared/schemas'
@@ -38,21 +41,26 @@ export function SignOutButton({
   const { t } = usePreferences()
   const [open, setOpen] = useState(false)
   const [acknowledged, setAcknowledged] = useState(false)
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState<'logout' | 'sync' | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [info, setInfo] = useState<string | null>(null)
 
   const drafts = workspace.drafts
+  const pending = drafts.length > 0
   const offline = workspace.isOffline
+  const policy = describeLogoutPolicy({ offline, pendingCount: drafts.length })
 
   const close = () => {
     if (busy) return
     setOpen(false)
     setError(null)
+    setInfo(null)
   }
 
   const openDialog = () => {
     setAcknowledged(false)
     setError(null)
+    setInfo(null)
     setOpen(true)
   }
 
@@ -60,29 +68,66 @@ export function SignOutButton({
     downloadJsonText('azkeep-recovery-drafts.json', draftsBackupText(drafts))
   }
 
+  const finishRedirect = (localOnly: boolean) => {
+    if (typeof window === 'undefined') return
+    window.location.assign(localOnly ? '/auth?signedout=1&localonly=1' : '/auth?signedout=1')
+  }
+
+  const syncFirst = async () => {
+    if (!policy.canSync) return
+    setBusy('sync')
+    setError(null)
+    setInfo(null)
+    await workspace.syncNow()
+    setBusy(null)
+    if (!workspace.navigatorOnline) {
+      setError(t('ws.logoutSyncOffline'))
+      return
+    }
+    if (workspace.syncError) {
+      setError(t('ws.logoutSyncFailed'))
+      return
+    }
+    setInfo(t('ws.logoutSyncDone', { count: drafts.length }))
+  }
+
   const confirmSignOut = async () => {
-    setBusy(true)
+    if (policy.requiresDiscardAck && !acknowledged) return
+    setBusy('logout')
     setError(null)
     const result = await workspace.logoutAndClear()
-    setBusy(false)
+    setBusy(null)
     if (!result.ok) {
       setError(t('ws.logoutFailed'))
       return
     }
-    if (typeof window !== 'undefined') window.location.assign('/auth?signedout=1')
+    finishRedirect(false)
   }
 
-  const pending = drafts.length > 0
+  const confirmLocalSignOut = async () => {
+    if (!acknowledged) return
+    setBusy('logout')
+    setError(null)
+    const result = await workspace.logoutLocalAndClear()
+    setBusy(null)
+    if (!result.ok) {
+      setError(t('ws.logoutFailed'))
+      return
+    }
+    finishRedirect(true)
+  }
+
   const titleId = 'signout-dialog-title'
+  const buttonLabel = pending ? t('ws.signOutPending', { count: drafts.length }) : t('ws.signOut')
 
   return (
     <>
       <button type="button" className={className ?? 'btn ghost'} onClick={openDialog}>
         <LogOut className="ic sm" aria-hidden="true" />
-        {t('ws.signOut')}
+        {buttonLabel}
       </button>
 
-      <Modal open={open} onClose={close} titleId={titleId} busy={busy}>
+      <Modal open={open} onClose={close} titleId={titleId} busy={busy !== null}>
         {offline ? (
           <>
             <h2 id={titleId}>{t('ws.logoutOfflineTitle')}</h2>
@@ -90,19 +135,54 @@ export function SignOutButton({
             <div className="banner warn" role="status">
               <TriangleAlert className="ic" aria-hidden="true" />
               <div>
-                <b>{t('status.offlineReadOnly')}</b>
-                <span className="muted">{t('ws.sidebarNote')}</span>
+                <b>{t('ws.logoutSyncOffline')}</b>
+                <span className="muted">
+                  {pending ? t('ws.draftsBannerBody', { count: drafts.length }) : t('ws.sidebarNote')}
+                </span>
               </div>
             </div>
-            <div className="acts">
+            <div className="acts" style={{ justifyContent: 'flex-start' }}>
+              <button type="button" className="btn" onClick={syncFirst} disabled title={t('ws.logoutSyncOffline')}>
+                <RefreshCw className="ic sm" aria-hidden="true" />
+                {t('ws.logoutSyncFirst')}
+              </button>
               {pending ? (
-                <button type="button" className="btn" onClick={downloadDrafts}>
+                <button type="button" className="btn" onClick={downloadDrafts} disabled={busy !== null}>
                   <Download className="ic sm" aria-hidden="true" />
                   {t('ws.logoutDownload')}
                 </button>
               ) : null}
-              <button type="button" className="btn primary" onClick={close}>
-                {t('common.close')}
+            </div>
+            <label className="checkrow" htmlFor="signout-local-ack">
+              <input
+                id="signout-local-ack"
+                type="checkbox"
+                checked={acknowledged}
+                onChange={(event) => setAcknowledged(event.target.checked)}
+                disabled={busy !== null}
+              />
+              <span>{pending ? t('ws.logoutOfflineAckPending') : t('ws.logoutOfflineAck')}</span>
+            </label>
+            {error ? (
+              <p className="modal-error" role="alert">
+                {error}
+              </p>
+            ) : null}
+            <div className="acts">
+              <button type="button" className="btn" onClick={close} disabled={busy !== null} autoFocus>
+                {t('ws.logoutCancel')}
+              </button>
+              <button
+                type="button"
+                className="btn danger"
+                onClick={() => void confirmLocalSignOut()}
+                disabled={!acknowledged || busy !== null}
+              >
+                {busy === 'logout'
+                  ? t('ws.signingOut')
+                  : pending
+                    ? t('ws.logoutLocalOnlyDiscard')
+                    : t('ws.logoutLocalOnly')}
               </button>
             </div>
           </>
@@ -116,17 +196,36 @@ export function SignOutButton({
                 <b>{t('ws.draftsBannerBody', { count: drafts.length })}</b>
               </div>
             </div>
-            <button type="button" className="btn" onClick={downloadDrafts}>
-              <Download className="ic sm" aria-hidden="true" />
-              {t('ws.logoutDownload')}
-            </button>
+            <div className="acts" style={{ justifyContent: 'flex-start' }}>
+              <button
+                type="button"
+                className="btn primary"
+                onClick={() => void syncFirst()}
+                disabled={!policy.canSync || busy !== null}
+              >
+                <RefreshCw className={`ic sm${busy === 'sync' ? ' spin' : ''}`} aria-hidden="true" />
+                {busy === 'sync' ? t('ws.logoutSyncing') : t('ws.logoutSyncFirst')}
+              </button>
+              <button type="button" className="btn" onClick={downloadDrafts} disabled={busy !== null}>
+                <Download className="ic sm" aria-hidden="true" />
+                {t('ws.logoutDownload')}
+              </button>
+            </div>
+            {info ? (
+              <div className="banner info" role="status">
+                <Info className="ic" aria-hidden="true" />
+                <div>
+                  <b>{info}</b>
+                </div>
+              </div>
+            ) : null}
             <label className="checkrow" htmlFor="signout-ack">
               <input
                 id="signout-ack"
                 type="checkbox"
                 checked={acknowledged}
                 onChange={(event) => setAcknowledged(event.target.checked)}
-                disabled={busy}
+                disabled={busy !== null}
               />
               <span>{t('ws.logoutConfirmDiscard')}</span>
             </label>
@@ -136,16 +235,16 @@ export function SignOutButton({
               </p>
             ) : null}
             <div className="acts">
-              <button type="button" className="btn" onClick={close} disabled={busy} autoFocus>
+              <button type="button" className="btn" onClick={close} disabled={busy !== null} autoFocus>
                 {t('ws.logoutCancel')}
               </button>
               <button
                 type="button"
                 className="btn danger"
                 onClick={() => void confirmSignOut()}
-                disabled={!acknowledged || busy}
+                disabled={!acknowledged || busy !== null}
               >
-                {busy ? t('ws.signingOut') : t('ws.logoutDiscard')}
+                {busy === 'logout' ? t('ws.signingOut') : t('ws.logoutDiscard')}
               </button>
             </div>
           </>
@@ -159,16 +258,16 @@ export function SignOutButton({
               </p>
             ) : null}
             <div className="acts">
-              <button type="button" className="btn" onClick={close} disabled={busy} autoFocus>
+              <button type="button" className="btn" onClick={close} disabled={busy !== null} autoFocus>
                 {t('ws.logoutCancel')}
               </button>
               <button
                 type="button"
                 className="btn danger"
                 onClick={() => void confirmSignOut()}
-                disabled={busy}
+                disabled={busy !== null}
               >
-                {busy ? t('ws.signingOut') : t('ws.logoutConfirm')}
+                {busy === 'logout' ? t('ws.signingOut') : t('ws.logoutConfirm')}
               </button>
             </div>
           </>
@@ -218,25 +317,45 @@ export function WorkspaceShell({
             <span>{t('ws.notes')}</span>
           </Link>
 
-          <span className="slink is-disabled" aria-disabled="true" title={t('ws.phase3Hint')}>
+          <Link
+            to="/collections"
+            search={{ view: 'labels' }}
+            className="slink"
+            activeOptions={{ includeSearch: true }}
+            activeProps={{ 'aria-current': 'page' }}
+          >
             <Tags className="ic" aria-hidden="true" />
-            <span>{t('ws.labels')}</span>
-          </span>
-          <span className="slink is-disabled" aria-disabled="true" title={t('ws.phase3Hint')}>
+            <span>{t('coll.viewLabels')}</span>
+          </Link>
+          <Link
+            to="/collections"
+            search={{ view: 'archive' }}
+            className="slink"
+            activeOptions={{ includeSearch: true }}
+            activeProps={{ 'aria-current': 'page' }}
+          >
             <Archive className="ic" aria-hidden="true" />
             <span>{t('ws.archive')}</span>
-            <span className="phase-chip">{t('ws.phase3')}</span>
-          </span>
-          <span className="slink is-disabled" aria-disabled="true" title={t('ws.phase3Hint')}>
+          </Link>
+          <Link
+            to="/collections"
+            search={{ view: 'trash' }}
+            className="slink"
+            activeOptions={{ includeSearch: true }}
+            activeProps={{ 'aria-current': 'page' }}
+          >
             <Trash2 className="ic" aria-hidden="true" />
             <span>{t('ws.trash')}</span>
-            <span className="phase-chip">{t('ws.phase3')}</span>
-          </span>
-          <span className="slink is-disabled" aria-disabled="true" title={t('ws.phase3Hint')}>
+          </Link>
+          <Link
+            to="/settings"
+            className="slink"
+            activeOptions={{ exact: true }}
+            activeProps={{ 'aria-current': 'page' }}
+          >
             <Settings className="ic" aria-hidden="true" />
             <span>{t('ws.settings')}</span>
-            <span className="phase-chip">{t('ws.phase3')}</span>
-          </span>
+          </Link>
 
           <nav className="side-labels hide-m" aria-label={t('ws.sidebarLabelsAria')}>
             <div className="sec-label">

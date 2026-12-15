@@ -5,6 +5,7 @@ import {
   API_ERROR_CODES,
   AUTH_STATE_TTL_MS,
   OAUTH_COOKIE_NAME,
+  REAUTH_WINDOW_MS,
   SESSION_COOKIE_NAME,
 } from '@/shared/constants'
 import { getAccountQuota } from '../db/data'
@@ -20,6 +21,7 @@ import {
   exchangeCodeForIdToken,
   resolveOidcConfig,
   verifyIdToken,
+  type OidcConfig,
 } from '../auth/oidc'
 import { authRateLimit } from '../auth/rate-limit'
 import {
@@ -27,6 +29,8 @@ import {
   createSession,
   csrfProtect,
   getOAuthRedirectUri,
+  lookupSession,
+  markSessionReauthenticated,
   requireSession,
   revokeSessionByToken,
   setSessionCookies,
@@ -40,6 +44,8 @@ interface OAuthTransaction {
   code_verifier: string
   redirect_uri: string
   exp: number
+  purpose?: 'login' | 'reauth'
+  expected_user_id?: string
 }
 
 function cookieSecret(env: AppEnv): string {
@@ -70,6 +76,33 @@ function authFailureRedirect(c: Context, reason: 'cancelled' | 'invalid' | 'unav
   return noStoreRedirect(c, `/auth?error=${reason}`)
 }
 
+async function beginOAuth(
+  c: Context,
+  env: AppEnv,
+  config: OidcConfig,
+  options: {
+    prompt?: 'select_account' | 'login'
+    purpose?: 'reauth'
+    expectedUserId?: string
+  } = {},
+): Promise<Response> {
+  const state = generateState()
+  const codeVerifier = generateCodeVerifier()
+  const nonce = randomToken(32)
+  const authorizationUrl = createAuthorizationUrl(config, state, codeVerifier, nonce, options.prompt)
+  const transaction: OAuthTransaction = {
+    state,
+    nonce,
+    code_verifier: codeVerifier,
+    redirect_uri: config.redirectUri,
+    exp: Date.now() + AUTH_STATE_TTL_MS,
+    ...(options.purpose ? { purpose: options.purpose, expected_user_id: options.expectedUserId } : {}),
+  }
+  const signed = await encodeSignedPayload(cookieSecret(env), transaction)
+  setCookie(c, OAUTH_COOKIE_NAME, signed, oauthCookieOptions(Math.floor(AUTH_STATE_TTL_MS / 1000)))
+  return noStoreRedirect(c, authorizationUrl.toString())
+}
+
 export const authRoutes = new Hono<AppContext>()
 
 authRoutes.get('/google', authRateLimit('start'), async (c) => {
@@ -87,23 +120,46 @@ authRoutes.get('/google', authRateLimit('start'), async (c) => {
     )
   }
 
-  const state = generateState()
-  const codeVerifier = generateCodeVerifier()
-  const nonce = randomToken(32)
   const promptParam = c.req.query('prompt')
   const prompt = promptParam === 'select_account' || promptParam === 'login' ? promptParam : undefined
+  return beginOAuth(c, env, config, { prompt })
+})
 
-  const authorizationUrl = createAuthorizationUrl(config, state, codeVerifier, nonce, prompt)
-  const transaction: OAuthTransaction = {
-    state,
-    nonce,
-    code_verifier: codeVerifier,
-    redirect_uri: config.redirectUri,
-    exp: Date.now() + AUTH_STATE_TTL_MS,
+/**
+ * Starts a fresh online Google verification for the currently signed-in account.
+ * The callback only stamps reauth_at on this same session and never rotates it.
+ */
+authRoutes.get('/reauth', requireSession, authRateLimit('start'), async (c) => {
+  const env = c.env
+  const config = resolveOidcConfig(env, getOAuthRedirectUri(c))
+  if (!config) {
+    return errorJson(
+      c,
+      503,
+      API_ERROR_CODES.AUTH_NOT_CONFIGURED,
+      'Google sign-in is not configured on this server.',
+    )
   }
-  const signed = await encodeSignedPayload(cookieSecret(env), transaction)
-  setCookie(c, OAUTH_COOKIE_NAME, signed, oauthCookieOptions(Math.floor(AUTH_STATE_TTL_MS / 1000)))
-  return noStoreRedirect(c, authorizationUrl.toString())
+  const user = c.get('user')
+  return beginOAuth(c, env, config, {
+    prompt: 'select_account',
+    purpose: 'reauth',
+    expectedUserId: user.id,
+  })
+})
+
+authRoutes.get('/reauth/status', requireSession, (c) => {
+  const session = c.get('session')
+  const nowMs = Date.now()
+  const reauthMs = session.reauthAt ? Date.parse(session.reauthAt) : Number.NaN
+  const valid =
+    Number.isFinite(reauthMs) && reauthMs <= nowMs && nowMs - reauthMs <= REAUTH_WINDOW_MS
+  return okJson(c, {
+    reauth_valid: valid,
+    reauth_at: session.reauthAt,
+    expires_at: valid ? new Date(reauthMs + REAUTH_WINDOW_MS).toISOString() : null,
+    window_ms: REAUTH_WINDOW_MS,
+  })
 })
 
 authRoutes.get('/callback', authRateLimit('callback'), async (c) => {
@@ -149,6 +205,20 @@ authRoutes.get('/callback', authRateLimit('callback'), async (c) => {
   } catch {
     // Never log callback codes, tokens, or provider error bodies: they can contain secrets.
     return authFailureRedirect(c, 'invalid')
+  }
+
+  if (transaction.purpose === 'reauth') {
+    const currentToken = getCookie(c, SESSION_COOKIE_NAME)
+    if (!currentToken) return authFailureRedirect(c, 'invalid')
+    const current = await lookupSession(env.DB, currentToken)
+    if (!current || current.userRow.id !== transaction.expected_user_id) {
+      return authFailureRedirect(c, 'invalid')
+    }
+    if (current.userRow.oidc_issuer !== identity.issuer || current.userRow.oidc_sub !== identity.subject) {
+      return noStoreRedirect(c, '/settings?reauth=mismatch')
+    }
+    await markSessionReauthenticated(env.DB, current.session.idHash)
+    return noStoreRedirect(c, '/settings?reauth=done')
   }
 
   let userRow

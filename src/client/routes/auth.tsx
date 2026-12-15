@@ -28,6 +28,7 @@ interface AuthSearch {
   error?: AuthErrorCode
   reauth?: boolean
   signedout?: boolean
+  localonly?: boolean
 }
 
 const AUTH_ERROR_CODES: readonly AuthErrorCode[] = [
@@ -50,6 +51,7 @@ export const Route = createFileRoute('/auth')({
       error,
       reauth: parseFlag(search.reauth),
       signedout: parseFlag(search.signedout),
+      localonly: parseFlag(search.localonly),
     }
   },
   head: () => ({
@@ -106,7 +108,7 @@ function AuthPage() {
       window.removeEventListener('online', handleOnline)
       window.removeEventListener('offline', handleOffline)
     }
-  }, [search.error, search.reauth, search.signedout])
+  }, [search.error, search.reauth, search.signedout, search.localonly])
 
   const sortedDrafts = useMemo(() => findPendingDrafts(drafts), [drafts])
 
@@ -120,9 +122,11 @@ function AuthPage() {
             <CheckCircle2 className="ic" />
           </span>
           <h1 id="auth-heading" style={{ fontSize: 'var(--fs-2xl)' }}>
-            {t('auth.signedOutTitle')}
+            {search.localonly ? t('auth.signedOutLocalTitle') : t('auth.signedOutTitle')}
           </h1>
-          <p className="muted">{t('auth.signedOutBody')}</p>
+          <p className="muted">
+            {search.localonly ? t('auth.signedOutLocalBody') : t('auth.signedOutBody')}
+          </p>
           <div className="google-row" style={{ marginTop: 'var(--s2)' }}>
             <GoogleButton href="/api/auth/google" label={t('auth.googleCta')} />
             <Link to="/" className="btn lg">

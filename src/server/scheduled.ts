@@ -3,8 +3,9 @@ import type { AppEnv } from './env'
 
 /**
  * Daily Cron handler (03:17 UTC, configured in wrangler.jsonc).
- * Phase 1 runs trash/tombstone/session/ledger/rate-limit housekeeping using the
- * server clock and records aggregate counts only (no user content or identifiers).
+ * Phase 3 runs trash/tombstone/session/ledger/rate-limit housekeeping plus active
+ * data purge for accounts marked deleted (keeping the deletion ledger tombstone),
+ * using the server clock and recording aggregate counts only (no user content or identifiers).
  */
 export async function scheduled(
   controller: ScheduledController,
@@ -23,7 +24,7 @@ export async function scheduled(
           event: 'cron.housekeeping',
           cron: controller.cron,
           environment: env.ENVIRONMENT,
-          phase: 1,
+          phase: 3,
           ...summary,
         }),
       )

@@ -5,7 +5,8 @@
  * - switching to a different Google account deletes the previous account's
  *   local database and never migrates drafts across accounts.
  */
-import type { ApiClient, ApiError } from './api'
+import type { AccountDeleteResult } from '@/shared/schemas'
+import type { ApiClient, ApiError, ApiResult } from './api'
 import {
   broadcastAuthEvent,
   clearUserCache,
@@ -15,6 +16,27 @@ import {
 } from './idb'
 
 export type LogoutResult = { ok: true } | { ok: false; error: ApiError }
+
+/**
+ * Deletes the server account (after reauth) and, only on success, removes the
+ * per-user IndexedDB cache and broadcasts logout to every open tab. A failed
+ * delete leaves local caches and drafts untouched.
+ */
+export async function deleteAccountAndClearAccount(
+  userId: string,
+  api: ApiClient,
+  now: () => Date = () => new Date(),
+): Promise<ApiResult<AccountDeleteResult>> {
+  const result = await api.deleteAccount('DELETE')
+  if (!result.ok) return result
+  try {
+    await deleteUserDatabase(userId)
+  } catch {
+    await clearUserCache(userId)
+  }
+  broadcastAuthEvent({ type: 'logout', user_id: userId, at: now().toISOString() })
+  return result
+}
 
 export async function logoutAndClearAccount(
   userId: string,

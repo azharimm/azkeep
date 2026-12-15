@@ -55,6 +55,7 @@ export const TRASH_RETENTION_MS = TRASH_RETENTION_DAYS * 24 * 60 * 60 * 1000
 export const TOMBSTONE_RETENTION_DAYS = 30
 export const SESSION_TTL_DAYS = 30
 export const REAUTH_WINDOW_MS = 5 * 60 * 1000
+export const ACCOUNT_PURGE_WINDOW_MS = 24 * 60 * 60 * 1000
 export const OPERATION_LEDGER_TTL_DAYS = 30
 export const AUTH_STATE_TTL_MS = 10 * 60 * 1000
 
