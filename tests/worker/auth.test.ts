@@ -110,6 +110,92 @@ describe('F01 Google OIDC login', () => {
     expect(h.idp.tokenRequests[h.idp.tokenRequests.length - 1]?.codeVerifier.length).toBeGreaterThan(20)
   })
 
+  test('production OAuth and CSRF keep the custom domain and workers.dev alias on their own origin', async () => {
+    const customOrigin = 'https://azkeep.azharimm.com'
+    const aliasOrigin = 'https://azkeep.azhari-marzan.workers.dev'
+    const prodEnv = {
+      ...h.env,
+      ENVIRONMENT: 'production',
+      APP_URL: customOrigin,
+      ALLOWED_ORIGINS: aliasOrigin,
+    } as unknown as AppEnv
+    const ctx = h.executionContext
+
+    for (const [origin, sub, ip] of [
+      [customOrigin, 'prod-custom-domain', '198.51.100.151'],
+      [aliasOrigin, 'prod-workers-alias', '198.51.100.152'],
+    ] as const) {
+      const jar = new CookieJar()
+      const start = await app.fetch(
+        new Request(`${origin}/api/auth/google`, { headers: { 'cf-connecting-ip': ip } }),
+        prodEnv,
+        ctx,
+      )
+      expect(start.status).toBe(302)
+      const authUrl = new URL(start.headers.get('location') as string)
+      expect(authUrl.searchParams.get('redirect_uri')).toBe(`${origin}/api/auth/callback`)
+      jar.applyResponse(start)
+
+      h.idp.nextIdentity = { sub, email: `${sub}@example.test`, name: sub }
+      const authorize = await fetch(authUrl, { redirect: 'manual' })
+      const callbackUrl = new URL(authorize.headers.get('location') as string)
+      expect(callbackUrl.origin).toBe(origin)
+      expect(callbackUrl.pathname).toBe('/api/auth/callback')
+
+      const callback = await app.fetch(
+        new Request(callbackUrl, { headers: { cookie: jar.header(), 'cf-connecting-ip': ip } }),
+        prodEnv,
+        ctx,
+      )
+      jar.applyResponse(callback)
+      expect(callback.status).toBe(302)
+      expect(callback.headers.get('location')).toBe('/notes')
+
+      const me = await app.fetch(
+        new Request(`${origin}/api/auth/me`, { headers: { cookie: jar.header() } }),
+        prodEnv,
+        ctx,
+      )
+      expect(me.status).toBe(200)
+      const meBody = (await me.json()) as any
+      expect(meBody.data.user.email).toBe(`${sub}@example.test`)
+
+      const created = await app.fetch(
+        new Request(`${origin}/api/notes`, {
+          method: 'POST',
+          headers: {
+            cookie: jar.header(),
+            origin,
+            'x-csrf-token': jar.get('azkeep_csrf') as string,
+            'content-type': 'application/json',
+            'cf-connecting-ip': ip,
+          },
+          body: JSON.stringify({
+            type: 'text',
+            operation_id: crypto.randomUUID(),
+            title: 'Origin check',
+            body: 'Created from the same origin',
+          }),
+        }),
+        prodEnv,
+        ctx,
+      )
+      expect(created.status).toBe(201)
+    }
+
+    // Unknown hosts are never reflected into redirect_uri; OAuth falls back to the canonical domain.
+    const unknownStart = await app.fetch(
+      new Request('https://evil.example/api/auth/google', {
+        headers: { 'cf-connecting-ip': '198.51.100.153' },
+      }),
+      prodEnv,
+      ctx,
+    )
+    expect(unknownStart.status).toBe(302)
+    const unknownUrl = new URL(unknownStart.headers.get('location') as string)
+    expect(unknownUrl.searchParams.get('redirect_uri')).toBe(`${customOrigin}/api/auth/callback`)
+  })
+
   test('session and CSRF cookies have required flags', async () => {
     const jar = new CookieJar()
     const before = jar.setCookieHistory.length

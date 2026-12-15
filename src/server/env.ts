@@ -7,6 +7,8 @@
  * for local/test mock identity providers and are never needed in production.
  */
 export type AppEnv = Env & {
+  /** Comma-separated extra HTTPS origins that may complete OAuth on their own host (e.g. the workers.dev alias). */
+  ALLOWED_ORIGINS?: string
   GOOGLE_CLIENT_ID?: string
   GOOGLE_CLIENT_SECRET?: string
   AUTH_COOKIE_SECRET?: string

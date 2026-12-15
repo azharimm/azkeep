@@ -10,9 +10,20 @@
   "upload_source_maps": true,
   "vars": {
     "APP_NAME": "AzKeep",
-    "APP_URL": "https://azkeep.azhari-marzan.workers.dev",
-    "ENVIRONMENT": "production"
+    "APP_URL": "https://azkeep.azharimm.com",
+    "ENVIRONMENT": "production",
+    // workers.dev stays reachable and completes OAuth on its own host; login is not forced to it.
+    "ALLOWED_ORIGINS": "https://azkeep.azhari-marzan.workers.dev"
   },
+  "routes": [
+    {
+      "pattern": "azkeep.azharimm.com",
+      "custom_domain": true
+    }
+  ],
+  // Keep the workers.dev hostname alive as an alias instead of letting a custom domain route disable it.
+  "workers_dev": true,
+  "preview_urls": false,
   "d1_databases": [
     {
       "binding": "DB",

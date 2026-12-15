@@ -143,23 +143,47 @@ export function getRequestOrigin(c: Context): string {
   return new URL(c.req.url).origin
 }
 
-function configuredAppOrigin(env: AppEnv): string | null {
-  if (!env.APP_URL) return null
+function normalizeOrigin(value: string | undefined): string | null {
+  const trimmed = value?.trim()
+  if (!trimmed) return null
   try {
-    return new URL(env.APP_URL).origin
+    return new URL(trimmed).origin
   } catch {
     return null
   }
 }
 
-/** Production uses APP_URL; local dev/test uses the incoming request origin. */
+function configuredAppOrigin(env: AppEnv): string | null {
+  return normalizeOrigin(env.APP_URL)
+}
+
+/** APP_URL plus explicitly allowed aliases (for example the workers.dev hostname). */
+function configuredAppOrigins(env: AppEnv): Set<string> {
+  const origins = new Set<string>()
+  const configured = configuredAppOrigin(env)
+  if (configured) origins.add(configured)
+  for (const raw of (env.ALLOWED_ORIGINS ?? '').split(',')) {
+    const origin = normalizeOrigin(raw)
+    if (origin) origins.add(origin)
+  }
+  return origins
+}
+
+/**
+ * Production uses the request origin when it is APP_URL or an explicit alias,
+ * so OAuth starts and finishes on the custom domain (or alias) the visitor is
+ * already using. Unknown hosts fall back to the canonical APP_URL. Local
+ * dev/test always uses the incoming request origin.
+ */
 export function getAppOrigin(c: Context): string {
   const env = c.env
+  const requestOrigin = getRequestOrigin(c)
   if (env.ENVIRONMENT === 'production') {
     const configured = configuredAppOrigin(env)
-    if (configured) return configured
+    if (!configured) return requestOrigin
+    return configuredAppOrigins(env).has(requestOrigin) ? requestOrigin : configured
   }
-  return getRequestOrigin(c)
+  return requestOrigin
 }
 
 export function getOAuthRedirectUri(c: Context): string {
@@ -206,9 +230,7 @@ export const csrfProtect: MiddlewareHandler<AppContext> = async (c, next) => {
     } catch {
       originValue = null
     }
-    const allowed = new Set([getRequestOrigin(c)])
-    const configured = configuredAppOrigin(c.env)
-    if (configured) allowed.add(configured)
+    const allowed = new Set([getRequestOrigin(c), ...configuredAppOrigins(c.env)])
     if (!originValue || !allowed.has(originValue)) {
       return errorJson(c, 403, API_ERROR_CODES.FORBIDDEN, 'Request origin is not allowed.')
     }

@@ -2,7 +2,7 @@
 
 **Write now, find it later.** Fast private notes and checklists — no collaboration, no AI, no attachments, and no Google Keep integration.
 
-AzKeep is an MIT-licensed personal notes app built in phases on Cloudflare Workers. This repository is at the **Phase 5 beta-readiness** milestone: on top of the Phase 1 Worker API, Phase 2 core workspace, Phase 3 collections & data lifecycle, and Phase 4 PWA/a11y/F01–F17 coverage, it records a reproducible benchmark baseline at the beta limits (2,000 notes / 20 MiB, mobile mid-range profile), applies targeted client optimizations found by that baseline, and adds honest [SECURITY.md](./SECURITY.md) and [PRIVACY.md](./PRIVACY.md) documentation plus a production deployment checklist. Production is deployed at `https://azkeep.azhari-marzan.workers.dev` (Worker `azkeep`, D1 `azkeep-db`); Google sign-in still needs the production callback URI registered in the Google OAuth client, and the daily Cron trigger is blocked by the account's 5-trigger Free limit.
+AzKeep is an MIT-licensed personal notes app built in phases on Cloudflare Workers. This repository is at the **Phase 5 beta-readiness** milestone: on top of the Phase 1 Worker API, Phase 2 core workspace, Phase 3 collections & data lifecycle, and Phase 4 PWA/a11y/F01–F17 coverage, it records a reproducible benchmark baseline at the beta limits (2,000 notes / 20 MiB, mobile mid-range profile), applies targeted client optimizations found by that baseline, and adds honest [SECURITY.md](./SECURITY.md) and [PRIVACY.md](./PRIVACY.md) documentation plus a production deployment checklist. Production is deployed at `https://azkeep.azharimm.com` (Worker `azkeep`, D1 `azkeep-db`), with `https://azkeep.azhari-marzan.workers.dev` kept as an explicit working alias; OAuth stays on whichever allowed origin the visitor uses. The daily Cron trigger is still blocked by the account's 5-trigger Free limit.
 
 ## Status
 
@@ -102,7 +102,7 @@ AzKeep is an MIT-licensed personal notes app built in phases on Cloudflare Worke
 
 ### Release status
 
-Phase 0–5 are implemented and tested. **Production is deployed at `https://azkeep.azhari-marzan.workers.dev`** with its real D1 database, applied migrations, production vars, and Wrangler secrets. Two release checks remain open: Google currently rejects sign-in with `redirect_uri_mismatch` until `https://azkeep.azhari-marzan.workers.dev/api/auth/callback` is added to the OAuth client's authorized redirect URIs, and the `17 3 * * *` Cron trigger is not active because the Cloudflare Free account already uses its 5 Cron triggers; trash and account-deletion housekeeping therefore waits for a free trigger slot or plan upgrade. There is no fake login, simulated saving, E2EE claim, or Google Keep integration.
+Phase 0–5 are implemented and tested. **Production is deployed at `https://azkeep.azharimm.com`**, with `https://azkeep.azhari-marzan.workers.dev` enabled as an alias, plus its real D1 database, applied migrations, production vars, and Wrangler secrets. OAuth now starts and finishes on the allowed origin the visitor is using (the custom domain or the alias) instead of always sending the callback to `workers.dev`; Google accepts both production callback URIs and renders its sign-in page for each. One release check remains open: the `17 3 * * *` Cron trigger is not active because the Cloudflare Free account already uses its 5 Cron triggers, so trash and account-deletion housekeeping waits for a free trigger slot or plan upgrade. There is no fake login, simulated saving, E2EE claim, or Google Keep integration.
 
 ## Performance baseline (Phase 5)
 
@@ -125,18 +125,18 @@ Command: `bun run benchmark:beta -- --out=docs/performance-baseline.json` (add `
 
 ## Production deployment checklist
 
-**Status: Worker deployed at `https://azkeep.azhari-marzan.workers.dev`; Google OAuth callback registration and Cron activation remain open.** Work through the unchecked items during the release window:
+**Status: Worker deployed at `https://azkeep.azharimm.com` with `https://azkeep.azhari-marzan.workers.dev` as an alias; Cron activation remains open.** Work through the unchecked items during the release window:
 
-- [x] **Approve the release:** target origin `https://azkeep.azhari-marzan.workers.dev` requested explicitly; Cloudflare account confirmed. Do not place real credentials in chat, issues, or commits.
-- [ ] **Google OAuth production client:** add authorized redirect URI `https://azkeep.azhari-marzan.workers.dev/api/auth/callback` to the Web application client in Google Cloud Console (the current client returns `redirect_uri_mismatch`). Verify the consent screen, authorized domain, privacy/terms URLs, and that only `openid email profile` is requested. Store client credentials in the vault, not the repo.
+- [x] **Approve the release:** custom domain `https://azkeep.azharimm.com` requested as primary; `workers.dev` stays available as an alias; Cloudflare account confirmed. Do not place real credentials in chat, issues, or commits.
+- [x] **Google OAuth production client:** authorized redirect URIs `https://azkeep.azharimm.com/api/auth/callback`, `https://azkeep.azhari-marzan.workers.dev/api/auth/callback`, and `http://localhost:3000/api/auth/callback` are configured. Both production origins reach Google's sign-in page without `redirect_uri_mismatch`; only `openid email profile` is requested. Store client credentials in the vault, not the repo.
 - [x] **Create/verify production D1:** created `azkeep-db` (APAC) and recorded its real `database_id` in `wrangler.jsonc`; binding `DB`, `database_name: azkeep-db`, and `migrations_dir: migrations`.
-- [x] **Set production vars:** `APP_URL=https://azkeep.azhari-marzan.workers.dev`, `ENVIRONMENT=production`, `APP_NAME=AzKeep`.
+- [x] **Set production vars:** `APP_URL=https://azkeep.azharimm.com`, `ALLOWED_ORIGINS=https://azkeep.azhari-marzan.workers.dev`, `ENVIRONMENT=production`, `APP_NAME=AzKeep`; custom domain route declared and `workers_dev=true` keeps the alias enabled.
 - [x] **Set Wrangler secrets:** `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `AUTH_COOKIE_SECRET` are set as encrypted Worker secrets; only names were checked.
 - [x] **Apply D1 migrations:** all three migrations (`0001_initial_schema.sql`, `0002_phase1_auth_sync.sql`, `0003_phase3_lifecycle.sql`) applied to remote D1 and listed as up to date.
-- [x] **Preflight build and bundle:** typecheck, lint, 247 tests, production build, and Wrangler deploy dry-run passed; no secret values were committed.
-- [x] **Deploy:** Worker uploaded and live at `https://azkeep.azhari-marzan.workers.dev`. Wrangler reports the trigger update failed because the Free account already uses its 5 Cron triggers.
+- [x] **Preflight build and bundle:** typecheck, lint, 248 tests, production build, and Wrangler deploy dry-run passed; no secret values were committed.
+- [x] **Deploy:** Worker uploaded and live at `https://azkeep.azharimm.com` and `https://azkeep.azhari-marzan.workers.dev`; custom domain target reported connected. Wrangler reports the trigger update failed because the Free account already uses its 5 Cron triggers.
 - [ ] **Verify Cron active:** enable `17 3 * * *` after freeing a Cron slot, upgrading the Workers plan, or choosing another scheduler; then run `bun x wrangler triggers deploy --config dist/server/wrangler.json` and confirm logs for `event: "cron.housekeeping"`, `phase: 5` with aggregate counts only. Until then, trash and deleted-account housekeeping does not run automatically.
-- [ ] **Production smoke test:** verified `GET /api/health` returns `{ ok: true, service: "AzKeep", phase: 5 }` with `Cache-Control: no-store`, HTML routes and PWA assets serve, protected APIs return `401`, and Google receives the production callback. Still required after adding the redirect URI: real Google sign-in with a controlled test account, cookie flags, note/editor/export/import smoke, PWA install/offline shell, logout cache purge, and account deletion/revocation/purge.
+- [ ] **Production smoke test:** verified `GET /api/health` returns `{ ok: true, service: "AzKeep", phase: 5 }` with `Cache-Control: no-store` on both origins, OAuth redirect URI matches each origin, Google accepts both callbacks and shows sign-in, HTML routes and PWA assets serve, and protected APIs return `401`. Still required after user sign-in: complete a real Google login with a controlled account, check cookie flags, exercise note/editor/export/import, PWA install/offline shell, logout cache purge, and account deletion/revocation/purge.
 - [ ] **Monitor and rollback plan:** watch Worker errors/CPU/D1 metrics, first Cron run, and D1 storage growth during the beta ramp. Keep the previous Wrangler deployment version and D1 Time Travel bookmark ready; rotate OAuth/cookie secrets immediately if exposed. Never log note contents or credentials.
 
 
@@ -176,9 +176,9 @@ Open `/` for the landing page, `/auth` for sign-in states, `/notes` for the work
 ### Google OAuth setup
 
 1. In Google Cloud Console create an OAuth **Web application** client.
-2. Add an authorized redirect URI: `http://localhost:3000/api/auth/callback` for local dev; add `https://<your-app-origin>/api/auth/callback` for production (it must match `APP_URL` origin + `/api/auth/callback`).
+2. Add authorized redirect URIs for every allowed origin: `http://localhost:3000/api/auth/callback` for local dev, `https://azkeep.azharimm.com/api/auth/callback` for production, and `https://azkeep.azhari-marzan.workers.dev/api/auth/callback` for the `workers.dev` alias. In production `APP_URL` is the canonical origin; `ALLOWED_ORIGINS` lists extra origins that may complete OAuth on their own host.
 3. Put `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.dev.vars` locally, or as Wrangler secrets in production (`bun x wrangler secret put GOOGLE_CLIENT_ID`, etc.). `AUTH_COOKIE_SECRET` is an optional dedicated HMAC key for the short-lived OAuth cookie; if omitted it falls back to `GOOGLE_CLIENT_SECRET`.
-4. Production is deployed at `https://azkeep.azhari-marzan.workers.dev`; follow the [deployment checklist](#production-deployment-checklist) for the remaining Google callback registration and Cron activation checks.
+4. Production is deployed at `https://azkeep.azharimm.com` with `https://azkeep.azhari-marzan.workers.dev` as an alias; follow the [deployment checklist](#production-deployment-checklist) for the remaining Cron activation and smoke-test checks.
 
 Without credentials, `/api/auth/google` returns `503 AUTH_NOT_CONFIGURED` and issues no cookies. `arctic` requires HTTPS except for `localhost` OAuth redirect URIs, as usual for Google OAuth.
 
@@ -217,10 +217,11 @@ The project pins `@cloudflare/vite-plugin` to the 1.x line (1.72.2). The 2.x lin
 - **Name:** `azkeep`; **Entry:** `src/server.ts`; **Compatibility:** `nodejs_compat`, date `2026-11-10`
 - **D1 binding:** `DB` → database `azkeep-db`, migrations in `migrations/` (`0001_initial_schema.sql`, `0002_phase1_auth_sync.sql`, `0003_phase3_lifecycle.sql`)
 - **Cron Trigger:** `17 3 * * *` daily → `scheduled()` runs `runHousekeeping` (purge trash > 30 days, old tombstones and retain cursor, expired sessions, ledger, rate limits) and logs only aggregate counts. Configured in `wrangler.jsonc`, but **not active on the current deployment** because the Cloudflare Free account already uses its 5 Cron triggers.
-- **Vars:** `APP_NAME=AzKeep`, `APP_URL=https://azkeep.azhari-marzan.workers.dev`, `ENVIRONMENT=production`
+- **Vars:** `APP_NAME=AzKeep`, `APP_URL=https://azkeep.azharimm.com`, `ALLOWED_ORIGINS=https://azkeep.azhari-marzan.workers.dev`, `ENVIRONMENT=production`
+- **Custom domain + alias:** `routes` declares `azkeep.azharimm.com` as a custom domain; `workers_dev=true` keeps `azkeep.azhari-marzan.workers.dev` enabled and `preview_urls=false` disables extra preview hosts.
 - **Observability** and **source maps** enabled
 
-The checked-in `database_id` is the real production D1 database `azkeep-db` (APAC). Local migrations also work against it. See the [production deployment checklist](#production-deployment-checklist) for the remaining Google OAuth callback registration and Cron activation steps.
+The checked-in `database_id` is the real production D1 database `azkeep-db` (APAC). Local migrations also work against it. See the [production deployment checklist](#production-deployment-checklist) for the remaining Cron activation and smoke-test steps.
 
 Secrets such as `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and optionally `AUTH_COOKIE_SECRET` are kept in `.dev.vars` locally (never commit it) or Wrangler secrets in production. `bun run cf-typegen` refreshes `worker-configuration.d.ts` after changing bindings or vars.
 
@@ -335,7 +336,7 @@ Real interactive Google login still requires your own Google OAuth credentials i
 - **Phase 2 — Core workspace:** landing/auth states, notes workspace, text/checklist editor, search, labels, conflict-resolution UI, recovery draft review, offline read-only guards. ✅
 - **Phase 3 — Collections & lifecycle:** `/collections` archive/trash UI, `/settings`, full export/import, logout-pending workflow, account deletion, purge verification. ✅
 - **Phase 4 — PWA & audit:** manifest/service worker, offline shell, safe updates around drafts, full EN/ID audit, accessibility, end-to-end F01–F17 coverage. ✅
-- **Phase 5 — Beta readiness:** performance benchmark at beta limits, targeted client optimizations, `SECURITY.md`, `PRIVACY.md`, MIT documentation, deployment checklist. ✅ (production deployed; Google callback URI and Cron activation remain pending)
+- **Phase 5 — Beta readiness:** performance benchmark at beta limits, targeted client optimizations, `SECURITY.md`, `PRIVACY.md`, MIT documentation, deployment checklist. ✅ (production deployed on the custom domain with the `workers.dev` alias; Cron activation remains pending)
 
 ## License
 
