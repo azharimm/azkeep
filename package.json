@@ -1,0 +1,57 @@
+{
+  "name": "azkeep",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "AzKeep — fast personal notes and checklists. Write now, find it later.",
+  "scripts": {
+    "dev": "vite dev --port 3000",
+    "build": "vite build",
+    "preview": "bun run build && bun scripts/preview.ts",
+    "deploy": "bun run build && wrangler deploy --config dist/server/wrangler.json",
+    "typecheck": "tsr generate && tsc --noEmit -p tsconfig.json",
+    "test": "bun test tests",
+    "lint": "eslint .",
+    "cf-typegen": "wrangler types worker-configuration.d.ts --include-runtime=false --include-main-module=false",
+    "db:migrate:local": "wrangler d1 migrations apply DB --local",
+    "db:migrate:remote": "wrangler d1 migrations apply DB --remote"
+  },
+  "dependencies": {
+    "@radix-ui/react-slot": "^1.5.3",
+    "@tanstack/react-router": "^1.171.0",
+    "@tanstack/react-start": "^1.170.1",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "hono": "^5.0.3",
+    "lucide-react": "^1.91.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwind-merge": "^3.7.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "1.72.2",
+    "@cloudflare/workers-types": "^5.20261211.1",
+    "@eslint/js": "^10.0.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@tanstack/router-cli": "^1.168.2",
+    "@types/bun": "^1.4.5",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
+    "tailwindcss": "^4.3.5",
+    "tw-animate-css": "^1.4.0",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.76.0",
+    "vite": "^8.4.3",
+    "wrangler": "^4.173.1"
+  },
+  "engines": {
+    "bun": ">=1.4.0"
+  }
+}

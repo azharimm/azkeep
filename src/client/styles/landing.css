@@ -1,0 +1,19 @@
+.hero{display:grid;grid-template-columns:1.05fr .95fr;gap:var(--s7);align-items:center;padding:var(--s7) 0 var(--s6)}
+.hero h1{font-size:var(--fs-4xl);margin:var(--s3) 0}.hero p.lead{font-size:var(--fs-lg);color:var(--ink-soft);max-width:40ch}
+.hero .cta{display:flex;gap:var(--s3);margin-top:var(--s5);flex-wrap:wrap;align-items:center}
+.auth-scope{margin-top:var(--s4);display:grid;gap:8px;max-width:48ch;font-size:var(--fs-xs);color:var(--ink-soft)}
+.scope-row{display:flex;gap:8px;align-items:flex-start}
+.scope-row .ic{flex:none;margin-top:2px;color:var(--accent)}
+.hero-vis{position:relative;height:390px}
+.hero-vis .card{position:absolute;padding:var(--s4);display:flex;gap:var(--s3);align-items:center;width:min(310px,82%)}
+.hero-vis .c1{left:0;top:8px;display:grid;gap:10px;animation:float 7s var(--ease) infinite alternate}
+.hero-vis .c2{right:0;top:155px;animation:float 8s var(--ease) -2s infinite alternate;background:var(--glass);backdrop-filter:blur(12px)}
+.hero-vis .c3{left:10%;bottom:8px;animation:float 9s var(--ease) -4s infinite alternate}
+.hero-vis .thumb{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent);flex:none}
+@keyframes float{to{transform:translateY(-12px) rotate(-.5deg)}}
+@media(max-width:860px){.hero{grid-template-columns:1fr;padding:var(--s5) 0;gap:var(--s5)}.hero-vis{height:330px}}
+.feat{display:grid;gap:var(--s3)}.feat .big{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent)}
+.band{margin:var(--s7) 0;padding:var(--s6) var(--s5);text-align:center;border-radius:var(--r-xl);color:var(--on-accent);background:radial-gradient(120% 140% at 0% 0%,var(--accent-3),transparent 55%),linear-gradient(135deg,var(--accent),var(--accent-2));box-shadow:var(--shadow-lg)}
+.band h2{margin-bottom:var(--s3)}.band p{max-width:52ch;margin:0 auto;opacity:.94}
+.band .btn{background:var(--card);color:var(--ink);border-color:transparent}
+footer.foot{padding:var(--s5) 0;color:var(--ink-mute);font-size:var(--fs-sm);border-top:1px solid var(--line);display:flex;gap:var(--s4);flex-wrap:wrap;justify-content:space-between}

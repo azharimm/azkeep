@@ -1,0 +1,4 @@
+# Copy to .dev.vars for local Cloudflare development. Never commit real values.
+# Needed from Phase 1 onward.
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=

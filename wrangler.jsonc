@@ -1,0 +1,31 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "azkeep",
+  "main": "src/server.ts",
+  "compatibility_date": "2026-11-10",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true
+  },
+  "upload_source_maps": true,
+  "vars": {
+    "APP_NAME": "AzKeep",
+    "APP_URL": "http://localhost:3000",
+    "ENVIRONMENT": "development"
+  },
+  // Replace database_id with the real ID from `wrangler d1 create azkeep-db` before deploying.
+  // Local development works with this placeholder and `bun run db:migrate:local`.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "azkeep-db",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // Daily housekeeping in Phase 3: purge trash older than 30 days, expired sessions,
+  // old operation ledger rows, and accounts marked for deletion.
+  "triggers": {
+    "crons": ["17 3 * * *"]
+  }
+}

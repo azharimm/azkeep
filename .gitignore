@@ -1,0 +1,30 @@
+# dependencies
+node_modules
+
+# build output
+dist
+dist-ssr
+.output
+.nitro
+.vinxi
+.tanstack
+.vite
+*.tsbuildinfo
+
+# cloudflare / wrangler
+.wrangler
+.repro
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+.env
+.env.*
+!.env.example
+
+# editor / os
+.DS_Store
+._*
+*.log
+
+# test output
+coverage
