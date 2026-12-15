@@ -91,7 +91,7 @@ export const en = {
   // Footer
   'footer.license': 'AzKeep · MIT open source',
   'footer.note':
-    'Phase 5 records beta-limit performance baselines and ships honest security and privacy documentation. Production deployment awaits separate approval.',
+    'Phase 5 records beta-limit performance baselines and ships honest security and privacy documentation. Production is deployed at azkeep.azhari-marzan.workers.dev.',
 
   // PWA update banner
   'pwa.updateRegion': 'App update',

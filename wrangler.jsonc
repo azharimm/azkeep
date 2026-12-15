@@ -10,21 +10,21 @@
   "upload_source_maps": true,
   "vars": {
     "APP_NAME": "AzKeep",
-    "APP_URL": "http://localhost:3000",
-    "ENVIRONMENT": "development"
+    "APP_URL": "https://azkeep.azhari-marzan.workers.dev",
+    "ENVIRONMENT": "production"
   },
-  // Replace database_id with the real ID from `wrangler d1 create azkeep-db` before deploying.
-  // Local development works with this placeholder and `bun run db:migrate:local`.
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "azkeep-db",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "d24ea613-6a1b-4a98-be8a-d3e58017d5d3",
       "migrations_dir": "migrations"
     }
   ],
   // Daily housekeeping in Phase 3: purge trash older than 30 days, expired sessions,
   // old operation ledger rows, and accounts marked for deletion.
+  // Production note: the current Free account already uses its 5 Cron triggers, so
+  // deploy reports a trigger error until a slot is freed or the plan is upgraded.
   "triggers": {
     "crons": ["17 3 * * *"]
   }

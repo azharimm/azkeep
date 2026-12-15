@@ -93,7 +93,7 @@ export const id = {
   // Footer
   'footer.license': 'AzKeep · open source MIT',
   'footer.note':
-    'Phase 5 mencatat baseline performa batas beta dan menyiapkan dokumentasi keamanan serta privasi yang jujur. Deployment produksi menunggu persetujuan terpisah.',
+    'Phase 5 mencatat baseline performa batas beta dan menyiapkan dokumentasi keamanan serta privasi yang jujur. Produksi sudah di-deploy di azkeep.azhari-marzan.workers.dev.',
 
   // Banner pembaruan PWA
   'pwa.updateRegion': 'Pembaruan aplikasi',
