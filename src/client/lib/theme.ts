@@ -92,7 +92,9 @@ export function applyThemeToDocument(resolved: ResolvedTheme): void {
  * the wrong theme. Mirrors the keys and validation used by preferences.tsx.
  */
 export function createThemeInitScript(): string {
-  return `(function(){try{var d=document.documentElement;var q=new URLSearchParams(location.search);var th=q.get('theme');if(th!=='light'&&th!=='dark'&&th!=='system'){th=localStorage.getItem(${JSON.stringify(THEME_STORAGE_KEY)})}if(th!=='light'&&th!=='dark'&&th!=='system'){th='system'}var lg=q.get('lang');if(lg!=='en'&&lg!=='id'){lg=localStorage.getItem(${JSON.stringify(LOCALE_STORAGE_KEY)})}if(lg==='en'||lg==='id'){d.lang=lg}var dark=th==='dark'||(th==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);d.classList.toggle('dark',dark);d.style.colorScheme=dark?'dark':'light';d.dataset.theme=th;if(q.get('rm')==='1'){d.classList.add('rm')}}catch(e){}})();`
+  // Query preferences are persisted before the router hydrates/canonicalizes the URL,
+  // so `?lang=id&theme=dark` keeps working on routes with their own search schema.
+  return `(function(){try{var d=document.documentElement;var q=new URLSearchParams(location.search);var th=q.get('theme');if(th==='light'||th==='dark'||th==='system'){try{localStorage.setItem(${JSON.stringify(THEME_STORAGE_KEY)},th)}catch(e){}}else{th=localStorage.getItem(${JSON.stringify(THEME_STORAGE_KEY)})}if(th!=='light'&&th!=='dark'&&th!=='system'){th='system'}var lg=q.get('lang');if(lg==='en'||lg==='id'){try{localStorage.setItem(${JSON.stringify(LOCALE_STORAGE_KEY)},lg)}catch(e){}}else{lg=localStorage.getItem(${JSON.stringify(LOCALE_STORAGE_KEY)})}if(lg==='en'||lg==='id'){d.lang=lg}var dark=th==='dark'||(th==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);d.classList.toggle('dark',dark);d.style.colorScheme=dark?'dark':'light';d.dataset.theme=th;if(q.get('rm')==='1'){d.classList.add('rm')}}catch(e){}})();`
 }
 
 export { DEFAULT_LOCALE, DEFAULT_THEME }

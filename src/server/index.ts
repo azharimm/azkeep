@@ -10,8 +10,9 @@ import { notesRoutes } from './routes/notes'
 
 /**
  * Hono API mounted at /api/* on the same Worker as the TanStack Start app.
- * Phase 1 exposes Google OIDC auth, session management, conditional notes CRUD,
- * labels, preferences, and incremental sync. Every response is no-store.
+ * Phase 2 exposes Google OIDC auth, session management, conditional notes CRUD,
+ * labels, preferences, and incremental sync for the interactive workspace.
+ * Every response is no-store.
  */
 export const app = new Hono<AppContext>().basePath('/api')
 
@@ -26,7 +27,7 @@ app.get('/health', (c) =>
     {
       ok: true,
       service: APP_NAME,
-      phase: 1,
+      phase: 2,
       time: new Date().toISOString(),
     },
     200,

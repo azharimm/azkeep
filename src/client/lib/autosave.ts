@@ -689,6 +689,12 @@ export class AutosaveController {
     if (this.disposed) return
     if (this.draft || this.pendingDraftInMemory || this.status === 'reauth_required' || this.status === 'conflict_saved') {
       // Never auto-send after reconnect/reauth; the caller must check revision and confirm.
+      // A failed resend attempt while offline reports offline_read_only; restore the
+      // accurate "draft secured" status once connectivity returns (still locked).
+      if (this.api.isOnline() && this.status === 'offline_read_only') {
+        this.status = this.draftSaved ? 'save_failed_draft_saved' : 'save_failed'
+        this.inputLocked = true
+      }
       this.notify()
       return
     }

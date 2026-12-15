@@ -43,6 +43,8 @@ describe('theme helpers', () => {
     const script = createThemeInitScript()
     expect(script).toContain(JSON.stringify(THEME_STORAGE_KEY))
     expect(script).toContain(JSON.stringify(LOCALE_STORAGE_KEY))
+    expect(script).toContain(`localStorage.setItem(${JSON.stringify(THEME_STORAGE_KEY)},th)`)
+    expect(script).toContain(`localStorage.setItem(${JSON.stringify(LOCALE_STORAGE_KEY)},lg)`)
     expect(script).toContain("classList.toggle('dark'")
     expect(script).toContain("matchMedia('(prefers-color-scheme: dark)')")
     expect(script).toContain("q.get('rm')==='1'")

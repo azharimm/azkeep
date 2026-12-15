@@ -23,7 +23,7 @@ describe('Hono API on /api', () => {
     expect(response.headers.get('x-content-type-options')).toBe('nosniff')
 
     const body = (await response.json()) as Record<string, unknown>
-    expect(body).toMatchObject({ ok: true, service: 'AzKeep', phase: 1 })
+    expect(body).toMatchObject({ ok: true, service: 'AzKeep', phase: 2 })
     expect(typeof body.time).toBe('string')
     expect(Number.isNaN(Date.parse(String(body.time)))).toBe(false)
   })

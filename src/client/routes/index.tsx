@@ -1,23 +1,22 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { Link, createFileRoute } from '@tanstack/react-router'
 import {
-  ArrowRight,
   Check,
   CircleCheck,
   CloudOff,
-  Layers,
-  Palette,
+  Eye,
+  ListTodo,
   Pin,
+  RefreshCw,
   ShieldCheck,
   Sparkles,
   WifiOff,
 } from 'lucide-react'
 import { useState } from 'react'
-import { Badge } from '@/client/components/ui/badge'
-import { Button } from '@/client/components/ui/button'
 import { BrandLockup } from '@/client/components/brand'
+import { GoogleButton } from '@/client/components/google-button'
 import { LanguageSwitch, ThemeToggle } from '@/client/components/toggles'
-import { en, type TranslationKey } from '@/client/lib/i18n'
 import { usePreferences } from '@/client/lib/preferences'
+import { en, type TranslationKey } from '@/client/lib/i18n'
 import { NOTE_COLORS, type NoteColor } from '@/shared/constants'
 
 export const Route = createFileRoute('/')({
@@ -30,7 +29,7 @@ export const Route = createFileRoute('/')({
       { property: 'og:type', content: 'website' },
     ],
   }),
-  component: FoundationShell,
+  component: LandingPage,
 })
 
 const PALETTE_LABELS: Record<NoteColor, TranslationKey> = {
@@ -43,39 +42,22 @@ const PALETTE_LABELS: Record<NoteColor, TranslationKey> = {
 }
 
 const FEATURES: ReadonlyArray<{
-  icon: typeof Layers
+  icon: typeof ListTodo
   title: TranslationKey
   body: TranslationKey
 }> = [
-  { icon: Layers, title: 'features.stackTitle', body: 'features.stackText' },
-  { icon: Palette, title: 'features.brandTitle', body: 'features.brandText' },
-  { icon: ShieldCheck, title: 'features.contractsTitle', body: 'features.contractsText' },
+  { icon: ListTodo, title: 'landing.featureWriteTitle', body: 'landing.featureWriteText' },
+  { icon: RefreshCw, title: 'landing.featureSyncTitle', body: 'landing.featureSyncText' },
+  { icon: ShieldCheck, title: 'landing.featurePrivateTitle', body: 'landing.featurePrivateText' },
 ]
 
-const STATS: ReadonlyArray<{ value: TranslationKey; label: TranslationKey }> = [
-  { value: 'stats.colorsValue', label: 'stats.colorsLabel' },
-  { value: 'stats.languagesValue', label: 'stats.languagesLabel' },
-  { value: 'stats.notesValue', label: 'stats.notesLabel' },
-  { value: 'stats.bytesValue', label: 'stats.bytesLabel' },
+const FLOW_STEPS: readonly TranslationKey[] = [
+  'landing.flow1',
+  'landing.flow2',
+  'landing.flow3',
 ]
 
-const READY_ITEMS: readonly TranslationKey[] = [
-  'foundation.done1',
-  'foundation.done2',
-  'foundation.done3',
-  'foundation.done4',
-  'foundation.done5',
-  'foundation.done6',
-]
-
-const NEXT_ITEMS: readonly TranslationKey[] = [
-  'foundation.next1',
-  'foundation.next2',
-  'foundation.next3',
-  'foundation.next4',
-]
-
-function FoundationShell() {
+function LandingPage() {
   const { t } = usePreferences()
   const [selectedColor, setSelectedColor] = useState<NoteColor>('sand')
 
@@ -84,35 +66,34 @@ function FoundationShell() {
       <a className="skip" href="#main">
         {t('nav.skip')}
       </a>
-
       <header className="nav solid">
         <div className="nav-in">
-          <a className="brand" href="/" aria-label={t('app.name')}>
+          <Link className="brand" to="/" aria-label={t('app.name')}>
             <BrandLockup />
-          </a>
-          <Badge variant="accent" className="hide-sm">
-            {t('nav.phaseBadge')}
-          </Badge>
-          <nav className="nav-links shell-nav" aria-label={t('nav.overview')}>
-            <a className="navlink hide-sm" href="#ringkasan">
-              {t('nav.overview')}
+          </Link>
+          <nav className="nav-links" aria-label={t('nav.overview')}>
+            <a className="navlink hide-sm" href="#fitur">
+              {t('landing.featuresEyebrow')}
+            </a>
+            <a className="navlink hide-sm" href="#alur">
+              {t('landing.flowEyebrow')}
             </a>
             <a className="navlink hide-sm" href="#warna">
               {t('nav.palette')}
-            </a>
-            <a className="navlink hide-sm" href="#berikutnya">
-              {t('nav.next')}
             </a>
             <span className="nav-toggles">
               <ThemeToggle />
               <LanguageSwitch />
             </span>
+            <Link to="/auth" className="btn primary hide-sm" style={{ marginLeft: '6px' }}>
+              {t('nav.signIn')}
+            </Link>
           </nav>
         </div>
       </header>
 
       <main id="main" className="wrap">
-        <section className="hero" id="ringkasan" aria-labelledby="hero-title">
+        <section className="hero" aria-labelledby="hero-title">
           <div>
             <span className="eyebrow">
               <Sparkles className="ic sm" aria-hidden="true" />
@@ -121,15 +102,11 @@ function FoundationShell() {
             <h1 id="hero-title">{t('hero.title')}</h1>
             <p className="lead">{t('hero.lead')}</p>
             <div className="cta">
-              <Button asChild size="lg">
-                <a href="#siap">
-                  {t('hero.ctaFoundation')}
-                  <ArrowRight aria-hidden="true" />
-                </a>
-              </Button>
-              <Button asChild variant="outline" size="lg">
-                <a href="#berikutnya">{t('hero.ctaNext')}</a>
-              </Button>
+              <GoogleButton href="/api/auth/google" label={t('landing.ctaSignIn')} />
+              <Link to="/notes" className="btn lg">
+                <Eye className="ic" aria-hidden="true" />
+                {t('hero.ctaNotes')}
+              </Link>
             </div>
             <div className="auth-scope">
               <div className="scope-row">
@@ -183,28 +160,50 @@ function FoundationShell() {
           </div>
         </section>
 
-        <section className="cols" aria-label={t('features.heading')}>
-          {FEATURES.map(({ icon: Icon, title, body }) => (
-            <article key={title} className="card pad feat lift">
-              <span className="big" aria-hidden="true">
-                <Icon className="ic lg" />
-              </span>
-              <h3>{t(title)}</h3>
-              <p className="muted">{t(body)}</p>
-            </article>
-          ))}
+        <section className="section" id="fitur" aria-labelledby="features-heading">
+          <div className="section-head">
+            <span className="eyebrow">{t('landing.featuresEyebrow')}</span>
+            <h2 id="features-heading">{t('landing.featuresHeading')}</h2>
+          </div>
+          <div className="cols">
+            {FEATURES.map(({ icon: Icon, title, body }) => (
+              <article key={title} className="card pad feat lift">
+                <span className="big" aria-hidden="true">
+                  <Icon className="ic lg" />
+                </span>
+                <h3>{t(title)}</h3>
+                <p className="muted">{t(body)}</p>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        <section className="section" id="alur" aria-labelledby="flow-heading">
+          <div className="section-head">
+            <span className="eyebrow">{t('landing.flowEyebrow')}</span>
+            <h2 id="flow-heading">{t('landing.flowHeading')}</h2>
+          </div>
+          <div className="landing-flow">
+            {FLOW_STEPS.map((step, index) => (
+              <article className="step" key={step}>
+                <span className="num" aria-hidden="true">
+                  0{index + 1}
+                </span>
+                <p>{t(step)}</p>
+              </article>
+            ))}
+          </div>
         </section>
 
         <section className="section" id="warna" aria-labelledby="palette-heading">
           <div className="section-head">
-            <span className="eyebrow">{t('palette.eyebrow')}</span>
-            <h2 id="palette-heading">{t('palette.heading')}</h2>
-            <p>{t('palette.lead')}</p>
+            <span className="eyebrow">{t('landing.paletteEyebrow')}</span>
+            <h2 id="palette-heading">{t('landing.paletteHeading')}</h2>
+            <p>{t('landing.paletteLead')}</p>
           </div>
-
           <div className="palette-grid">
             <div className="card palette-panel">
-              <div className="palette-options" role="group" aria-label={t('palette.eyebrow')}>
+              <div className="palette-options" role="group" aria-label={t('landing.paletteEyebrow')}>
                 {NOTE_COLORS.map((color) => {
                   const colorLabel = t(PALETTE_LABELS[color])
                   const selected = color === selectedColor
@@ -228,7 +227,6 @@ function FoundationShell() {
                 {t('palette.selected', { color: t(PALETTE_LABELS[selectedColor]) })}
               </p>
             </div>
-
             <article
               className="note-card palette-preview"
               data-color={selectedColor}
@@ -249,58 +247,27 @@ function FoundationShell() {
           </div>
         </section>
 
-        <section className="section" id="siap" aria-labelledby="foundation-heading">
-          <div className="section-head">
-            <span className="eyebrow">{t('foundation.eyebrow')}</span>
-            <h2 id="foundation-heading">{t('foundation.heading')}</h2>
-            <p>{t('foundation.lead')}</p>
-          </div>
-
-          <div className="stats">
-            {STATS.map((stat) => (
-              <div key={stat.label} className="stat">
-                <strong>{t(stat.value)}</strong>
-                <span>{t(stat.label)}</span>
-              </div>
-            ))}
-          </div>
-
-          <div className="ready-grid">
-            <article className="ready-card">
-              <h3>
-                <CircleCheck className="ic" aria-hidden="true" />
-                {t('foundation.doneTitle')}
-                <Badge variant="ok">{t('foundation.doneBadge')}</Badge>
-              </h3>
-              <ul className="ready-list">
-                {READY_ITEMS.map((item) => (
-                  <li key={item}>
-                    <Check className="ic sm" aria-hidden="true" />
-                    <span>{t(item)}</span>
-                  </li>
-                ))}
-              </ul>
-            </article>
-
-            <article className="ready-card next-card" id="berikutnya">
-              <h3>
-                <Sparkles className="ic" aria-hidden="true" />
-                {t('foundation.nextTitle')}
-                <Badge variant="accent">{t('foundation.nextBadge')}</Badge>
-              </h3>
-              <ul className="ready-list">
-                {NEXT_ITEMS.map((item) => (
-                  <li key={item}>
-                    <ArrowRight className="ic sm" aria-hidden="true" />
-                    <span>{t(item)}</span>
-                  </li>
-                ))}
-              </ul>
-            </article>
+        <section className="band" aria-labelledby="cta-heading">
+          <h2 id="cta-heading">{t('landing.ctaHeading')}</h2>
+          <p>{t('landing.ctaBody')}</p>
+          <div
+            style={{
+              display: 'flex',
+              gap: '12px',
+              justifyContent: 'center',
+              flexWrap: 'wrap',
+              marginTop: 'var(--s4)',
+            }}
+          >
+            <GoogleButton href="/api/auth/google" label={t('landing.ctaSignIn')} />
+            <Link to="/notes" className="btn lg">
+              <Eye className="ic" aria-hidden="true" />
+              {t('landing.openNotes')}
+            </Link>
           </div>
         </section>
 
-        <footer className="foot shell-foot">
+        <footer className="foot">
           <span>{t('footer.license')}</span>
           <span>{t('footer.note')}</span>
         </footer>

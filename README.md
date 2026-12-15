@@ -2,7 +2,7 @@
 
 **Write now, find it later.** Fast private notes and checklists — no collaboration, no AI, no attachments, and no Google Keep integration.
 
-AzKeep is an MIT-licensed personal notes app built in phases on Cloudflare Workers. This repository is at the **Phase 1 data/auth spike** milestone: the Worker API (Google OIDC, notes/checklists, labels, sync, conflicts, quotas, housekeeping) and the browser data libraries (per-user IndexedDB cache, sync engine, autosave controller, recovery drafts, session cleanup) are implemented and covered by automated tests. The interactive workspace UI arrives in Phase 2.
+AzKeep is an MIT-licensed personal notes app built in phases on Cloudflare Workers. This repository is at the **Phase 2 core workspace** milestone: the landing page and sign-in states, notes workspace, text/checklist editor, side-by-side conflict resolution, recovery-draft panel, and the offline read-only guard are implemented on top of the Phase 1 Worker API and browser data libraries, with EN/ID and Light/Dark/System preferences.
 
 ## Status
 
@@ -32,9 +32,29 @@ AzKeep is an MIT-licensed personal notes app built in phases on Cloudflare Worke
   - `session.ts` — logout revokes server session, deletes that user's database, broadcasts logout; account switch purges the previous user; offline local discard is explicit; auth events notify other tabs.
 - **Automated tests** cover the required spike scenarios **F01, F02, F05, F06, F07, F08, F13** at the Worker API level (`tests/worker/`) and the browser library level (`tests/client/`), including Google OIDC flow against a mock IdP, cookie/CSRF/rate-limit checks, cross-account isolation, quota limits, retry idempotency, offline drafts, reconnect conflicts, full resync, stale responses, logout cleanup, and different-account reauth.
 
+### Done in Phase 2 (core workspace)
+
+- **Landing page `/`**: real product landing with EN/ID + Light/Dark/System toggles (`?lang=en|id`, `?theme=light|dark|system`, `?rm=1` / `prefers-reduced-motion`), Google sign-in CTA plus a "Open notes" path for cached accounts, honest Google scope explanation (`openid email profile` only — no Gmail, Drive, or Google Keep access), and the offline read-only release note.
+- **Auth states `/auth`**: handles `?error=cancelled|invalid|unavailable|account_unavailable`, `?reauth=1` (re-authenticate with account chooser while preserving the per-user cache/drafts), `?signedout=1` confirmation, offline notice, session check, and local recovery-draft list (resume or download JSON). No fake login: without Google credentials the server returns `503 AUTH_NOT_CONFIGURED` and the UI says so.
+- **Notes workspace `/notes`**:
+  - Sidebar with Notes, label shortcuts, disabled Phase 3 placeholders (Labels, Archive, Trash, Settings) clearly marked "Phase 3", account block, theme/language toggles, and offline/read-only note.
+  - Search across title, body, and checklist items (Unicode and diacritic-insensitive), including archived notes and excluding Trash, with a visible local-search marker when offline; label filter chips; Pinned / Others grouping; conflict "Needs review" section; desktop quick-capture (text or checklist lines carried into the editor via `sessionStorage`) and mobile FAB at `390px`; skeleton loading, empty states, and clear offline/no-cache screen.
+  - Status pill always pairs icon + text in the active locale: Synced/Tersinkron, Saving…/Menyimpan…, Offline • read-only/Offline • hanya baca, Save failed • draft secured/Gagal menyimpan • draf diamankan, Conflict secured/Konflik diamankan, Sign in again/Perlu login ulang, and quota reached; banners for offline, incomplete cache, reauth, sync error, unresolved conflicts, recovery drafts, and quota.
+  - Logout dialog is online-only and warns when local drafts exist, offering a local `azkeep-recovery-drafts.json` backup and an explicit discard confirmation. Offline logout is refused because the server session cannot be revoked; the per-user IndexedDB cache stays readable.
+- **Editor `/editor/$id`** (`id=new` for a blank note, `?type=checklist` for a new checklist):
+  - Text notes: optional title (200 chars), body (50,000 chars) with counters and limit validation, safe link previews (only explicit `http(s)` URLs; `tokenizePlainText` → `.ed-link`, never raw HTML).
+  - Checklists: one level, stable UUID item IDs across edits/toggles/reordering, keyboard-friendly up/down controls within the same completion group, completed-items section, add-item form, 200-item / 1,000-char limits.
+  - Six note colours, pin toggle, label assign/create (20 per note, 100 per account, 60-char name) with quota-aware errors, archive/unarchive, and **Close & back** kept separate from **Move to Trash** (accessible confirmation dialog with Cancel focused by default).
+  - Recovery-draft panel when a save failed or was interrupted: reason text, preview, resend (plain or as a preserved conflict copy when the server revision changed / note is gone), download JSON (`azkeep-recovery-draft.json`), and discard with confirmation. Inputs stay locked until the draft is resolved; edits made while offline never silently disappear.
+  - All mutating controls (FAB, quick capture, editor inputs, checklist toggles, pin/colour/label/archive/trash) lock automatically when offline or the session needs re-authentication, with an explicit reason shown in banners/tooltips.
+- **Conflict resolution `/editor/$id?conflict=<copyId>`**: side-by-side read-only comparison of the server version and the preserved local conflict copy (or server deletion / trash explanation for delete-vs-edit and trash-vs-edit), with three explicit actions: **Keep both**, **Use local & archive server**, and **Use server & trash copy**. Stale lifecycle calls surface `409 CONFLICT` rather than overwriting; nothing is auto-merged or silently dropped. The screen reuses the same conflict-copy contract as the Phase 1 API/client tests.
+- **Shared UI foundations**: `WorkspaceShell`, `NoteCard`, `SyncPill`, accessible `Modal` (`role="dialog"`, `aria-modal`, Escape/backdrop close, focus restore), focus-visible styles, ARIA labels, `prefers-reduced-motion` handling, and a single `deriveWorkspaceSyncStatus` priority function.
+- **Automated tests**: unit coverage for notes search/grouping, checklist operations, editor model (quick capture, validation, safe links), status priority, active-profile pointer, conflict markers, and draft JSON backup helpers; client integration coverage for metadata/labels/archive, all three conflict-resolution actions, delete-vs-edit/trash-vs-edit, checklist autosave round-trip, offline read-only guards, draft rescue after permanent delete, new-note draft discard, and logout/account-switch cleanup.
+
 ### Not built yet (later phases)
 
-The interactive sign-in screen, notes/checklist editor, workspace search/filter, conflict-resolution UI, export/import UI, PWA service worker, account deletion, and full EN/ID accessibility audit are later phases. `/notes` is the post-login redirect target reserved for the Phase 2 workspace. There is no fake login or simulated saving in the shell.
+Phase 3 and later are intentionally not claimed as done here: the `/collections` archive/trash/manage screens and `/settings` page (sidebar entries are disabled placeholders), full account export/import UI, account deletion, a full "logout while drafts are pending" workflow beyond the local JSON backup, scheduled-purge verification, PWA service worker, and the full EN/ID accessibility audit. Trash restore and settings screens are not exposed in the Phase 2 UI; archived notes are reachable through search, and trashed notes are excluded from lists/search. There is no fake login or simulated saving in the app.
+
 
 ## Stack
 
@@ -67,7 +87,7 @@ cp .dev.vars.example .dev.vars   # fill Google OAuth credentials for real login
 bun run dev                      # http://localhost:3000
 ```
 
-Open `/` for the shell. API endpoints are under `/api/health`, `/api/auth/*`, `/api/notes*`, `/api/labels*`, and `/api/account/preferences`.
+Open `/` for the landing page, `/auth` for sign-in states, `/notes` for the workspace, and `/editor/$id` for the editor (`/editor/new`, `/editor/new?type=checklist`). API endpoints are under `/api/health`, `/api/auth/*`, `/api/notes*`, `/api/labels*`, and `/api/account/preferences`.
 
 ### Google OAuth setup
 
@@ -130,7 +150,7 @@ All API responses use an envelope: success `{ "ok": true, "data": ... }`, error 
 
 | Method & path | Auth / CSRF | Purpose |
 | --- | --- | --- |
-| `GET /api/health` | public | Liveness; `{ service, phase: 1, time }`. |
+| `GET /api/health` | public | Liveness; `{ service, phase: 2, time }`. |
 | `GET /api/auth/google` | public, rate-limited | Start OIDC; 302 to Google with `state`, `nonce`, PKCE S256; 503 if unconfigured. |
 | `GET /api/auth/callback` | OAuth cookie, rate-limited | Validate state/code/ID token, upsert user by `(iss, sub)`, rotate session, redirect `/notes` or `/auth?error=cancelled\|invalid\|unavailable\|account_unavailable`. |
 | `GET /api/auth/me` | session | `{ user, quota }`. |
@@ -157,17 +177,22 @@ azkeep/
 │  └─ preview.ts                     # Bun preview for the built Worker with SQLite D1
 ├─ src/
 │  ├─ client/
-│  │  ├─ components/                 # Brand, toggles, shadcn/ui-style primitives
+│  │  ├─ components/                 # Brand, toggles, workspace shell, note card, editor, conflict review, modal, sync pill
 │  │  ├─ lib/
 │  │  │  ├─ api.ts                   # browser API client (CSRF, timeout, offline mapping)
 │  │  │  ├─ autosave.ts              # debounced autosave controller + useNoteAutosave hook
+│  │  │  ├─ workspace.ts             # workspace data hook: session, cache, sync, offline/re-auth guards, logout
+│  │  │  ├─ notes-view.ts            # search/filter/grouping helpers (Unicode, archive, trash exclusion, conflicts)
+│  │  │  ├─ checklist.ts / editor-model.ts  # stable-ID checklist ops, quick capture, validation, safe links
+│  │  │  ├─ status.ts / errors.ts / download.ts  # sync pill priority, error-key mapping, JSON backups
+│  │  │  ├─ active-user.ts / conflict-resolution.ts  # offline profile pointer, per-user resolved conflict IDs
 │  │  │  ├─ idb.ts                   # per-user IndexedDB cache, drafts, BroadcastChannel
 │  │  │  ├─ session.ts               # logout / account switch cleanup, tab notifications
 │  │  │  ├─ sync.ts                  # incremental sync loop + offline cache view
 │  │  │  ├─ i18n/                    # EN / ID dictionaries + translator
 │  │  │  ├─ preferences.tsx / theme.ts / utils.ts
-│  │  ├─ routes/                     # TanStack Router file routes (/, root shell)
-│  │  ├─ styles/                     # Ported mockup tokens + shell styles
+│  │  ├─ routes/                     # TanStack Router file routes (/, /auth, /notes, /editor/$id)
+│  │  ├─ styles/                     # Mockup tokens + shell + workspace/editor/auth/conflict styles
 │  │  └─ routeTree.gen.ts            # generated by tsr
 │  ├─ server/
 │  │  ├─ auth/                       # crypto, oidc (arctic+jose), rate-limit, session/CSRF
@@ -207,9 +232,9 @@ bun run build
 
 `bun run test` runs:
 
-- `tests/unit/` — shared limits/quota/schema/sanitize/theme/i18n helpers plus the Hono API/Cron smoke tests.
+- `tests/unit/` — shared limits/quota/schema/sanitize/theme/i18n helpers, Phase 2 pure helpers (notes search/grouping, checklist operations, editor model, status priority, active-profile pointer/conflict markers, draft JSON backups), plus the Hono API/Cron smoke tests.
 - `tests/worker/` — full Worker flows against an in-memory SQLite D1 adapter and a real local mock OIDC provider (`Bun.serve`): F01 auth/token validation/CSRF/rate limits, F02 account isolation, notes/checklists/labels/preferences, quota limits, F05 idempotent retries, F07 conflict copies, F08 tombstones/sync/housekeeping.
-- `tests/client/` — `fake-indexeddb` + real harness-backed `ApiClient`: per-user database isolation, sync page application/full resync, F05 autosave status contract, F06 offline editing/drafts/reconnect/stale responses, F07 conflict handling from the client, and F13 logout/account-switch/multi-tab cleanup.
+- `tests/client/` — `fake-indexeddb` + real harness-backed `ApiClient`: per-user database isolation, sync page application/full resync, F05 autosave status contract, F06 offline editing/drafts/reconnect/stale responses, F07 conflict handling from the client, F13 logout/account-switch/multi-tab cleanup, and Phase 2 flows (metadata/labels/archive/search grouping, three conflict-resolution actions, delete-vs-edit/trash-vs-edit, checklist autosave, offline guard + draft rescue/discard).
 
 Real interactive Google login still requires your own Google OAuth credentials in `.dev.vars`; the automated suite verifies the full OIDC protocol against the mock IdP. All migration and API tests run in-memory (fast) without touching the persistent dev database.
 
@@ -217,8 +242,8 @@ Real interactive Google login still requires your own Google OAuth credentials i
 
 - **Phase 0 — Foundation:** repo, design tokens, shared contracts, Cloudflare config, D1 migration, working shell. ✅
 - **Phase 1 — Data/auth spike:** Google OIDC, sync endpoints with idempotency and revision conflict copies, IndexedDB cache, recovery drafts; tested API + client libraries. ✅
-- **Phase 2 — Core workspace:** sign-in screen, notes/checklists editor, search, labels, conflict-resolution UI, recovery draft review, offline read-only guards.
-- **Phase 3 — Collections & lifecycle:** archive/trash UI, settings, export/import, logout drafts UX, account deletion, purge verification.
+- **Phase 2 — Core workspace:** landing/auth states, notes workspace, text/checklist editor, search, labels, conflict-resolution UI, recovery draft review, offline read-only guards. ✅
+- **Phase 3 — Collections & lifecycle:** `/collections` archive/trash UI, `/settings`, full export/import, logout-pending workflow, account deletion, purge verification.
 - **Phase 4 — PWA & audit:** service worker, full EN/ID audit, accessibility, end-to-end F01–F17 coverage.
 - **Phase 5 — Beta readiness:** performance benchmark at beta limits, `SECURITY.md`, `PRIVACY.md`, deployment checklist.
 
