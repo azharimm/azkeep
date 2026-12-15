@@ -11,12 +11,13 @@ import {
   Trash2,
   TriangleAlert,
 } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Modal } from '@/client/components/modal'
 import { LanguageSwitch, ThemeToggle } from '@/client/components/toggles'
 import { draftsBackupText, downloadJsonText } from '@/client/lib/download'
 import { describeLogoutPolicy } from '@/client/lib/logout-options'
 import { usePreferences } from '@/client/lib/preferences'
+import { setWorkspaceRecoveryDraftHint } from '@/client/lib/pwa'
 import type { WorkspaceValue } from '@/client/lib/workspace'
 import type { UserProfile } from '@/shared/schemas'
 
@@ -169,7 +170,7 @@ export function SignOutButton({
               </p>
             ) : null}
             <div className="acts">
-              <button type="button" className="btn" onClick={close} disabled={busy !== null} autoFocus>
+              <button type="button" className="btn" onClick={close} disabled={busy !== null} data-modal-autofocus="">
                 {t('ws.logoutCancel')}
               </button>
               <button
@@ -235,7 +236,7 @@ export function SignOutButton({
               </p>
             ) : null}
             <div className="acts">
-              <button type="button" className="btn" onClick={close} disabled={busy !== null} autoFocus>
+              <button type="button" className="btn" onClick={close} disabled={busy !== null} data-modal-autofocus="">
                 {t('ws.logoutCancel')}
               </button>
               <button
@@ -258,7 +259,7 @@ export function SignOutButton({
               </p>
             ) : null}
             <div className="acts">
-              <button type="button" className="btn" onClick={close} disabled={busy !== null} autoFocus>
+              <button type="button" className="btn" onClick={close} disabled={busy !== null} data-modal-autofocus="">
                 {t('ws.logoutCancel')}
               </button>
               <button
@@ -291,6 +292,13 @@ export function WorkspaceShell({
 }) {
   const { t } = usePreferences()
   const profile = workspace.profile
+
+  // Surface pending recovery drafts to the PWA update guard on every workspace screen.
+  const pendingDrafts = workspace.drafts.length
+  useEffect(() => {
+    setWorkspaceRecoveryDraftHint(pendingDrafts)
+    return () => setWorkspaceRecoveryDraftHint(0)
+  }, [pendingDrafts])
 
   return (
     <>

@@ -2,7 +2,7 @@
 
 **Write now, find it later.** Fast private notes and checklists — no collaboration, no AI, no attachments, and no Google Keep integration.
 
-AzKeep is an MIT-licensed personal notes app built in phases on Cloudflare Workers. This repository is at the **Phase 3 account & data lifecycle** milestone: on top of the Phase 1 Worker API and Phase 2 core workspace, it adds labels, archive, Trash, a Settings page, versioned JSON export/import, honest logout with pending-draft protection, and account deletion with fresh Google re-authentication plus scheduled purge.
+AzKeep is an MIT-licensed personal notes app built in phases on Cloudflare Workers. This repository is at the **Phase 4 PWA, EN/ID audit & accessibility** milestone: on top of the Phase 1 Worker API, Phase 2 core workspace, and Phase 3 collections & data lifecycle, it adds an installable PWA with a static offline shell, safe service-worker updates around pending recovery drafts, a complete EN/ID audit, keyboard/screen-reader/contrast/reduced-motion accessibility checks, and end-to-end coverage of F01–F17.
 
 ## Status
 
@@ -59,7 +59,7 @@ AzKeep is an MIT-licensed personal notes app built in phases on Cloudflare Worke
   - **Trash**: shows server-side retention (`30 days`, days left or expired), **Restore** with full content intact, and **Delete forever** behind a destructive modal (Cancel focused first). Permanent delete is rejected by the API unless the note is already in Trash. Trashed notes are excluded from regular search.
 - **Settings `/settings`**:
   - Account profile with initials, name, email, honest Google OIDC scope (`openid email profile` only) and sign-out; language EN/ID and theme Light/Dark/System saved locally immediately and synced to the account when online (failure or offline is reported honestly; changing language never translates note content).
-  - Honest **PWA/offline** section: installable PWA packaging is not available yet and arrives in Phase 4; device cache is not a backup. Privacy section states owner-ID checks and explicitly makes **no E2EE claim**.
+  - Honest **PWA/offline** section (updated in Phase 4): shows whether AzKeep is installed or ready to install in this browser, the static offline shell status, the pending app-update state with **Check for update**, and explains that `/api/*` responses are never cached and device cache is not a backup. Privacy section states owner-ID checks and explicitly makes **no E2EE claim**.
   - Beta quota: `2,000` notes / `20 MiB` (`20,971,520` bytes) per account; trashed notes count until purge; quota-reached banner explains paused cloud saves.
   - **Export JSON** (`azkeep-export` v1): server snapshot with notes, checklists, labels, colours, pins, archive, trash, and timestamps — no tokens, session cookies, or Google IDs; the envelope carries a personal-data notice. If local recovery drafts exist, a combined export (drafts merged, `includes_pending: true`, visible warning) is offered by default; a server snapshot without drafts can still be downloaded explicitly. Offline, the full server export is disabled and the UI only offers a clearly marked **partial device cache** export (never labelled as all data); network failure creates no file.
   - **Import JSON**: the file is validated locally against the `azkeep-export` v1 schema, then previewed on the server with counts for active/archived/trashed notes, labels, bytes, quota after import, and the time policy: imported Trash items get a fresh 30-day server retention timer from import time while archive state, labels, colour, pin, and note timestamps are preserved; same-name labels (case-insensitive) are reused. Commit generates fresh deterministic IDs (never overwrites existing notes), is idempotent via one `operation_id` across retries, and checks the beta quota atomically. Import preview/commit require an online connection.
@@ -74,9 +74,25 @@ AzKeep is an MIT-licensed personal notes app built in phases on Cloudflare Worke
   - `migrations/0003_phase3_lifecycle.sql` adds `users.deleted_at`, `sessions.reauth_at`, `deletion_ledger`, and import support. Scheduled housekeeping (`scheduled.ts`) purges trash after 30 days using server time and purges deleted accounts whose `deleted_at` is past (all active data + user row removed; `deletion_ledger` is retained forever), guaranteeing purge within 24 hours even on the daily Cron schedule. Logs stay aggregate-only.
 - **Automated tests**: Worker coverage for export isolation/no secrets, import preview/validation/quota/commit/replay/round-trip, trash lifecycle + restore + permanent delete + Cron expiry, reauth window/mismatch/expiry, account deletion/session revocation/cookies/purge/ledger blocking; client coverage for export helpers (combined + partial-cache notices, schema parsing), logout policy, label/archive/trash actions, preferences persistence, export/import round-trip preserving content/labels/colour/pin/archive/trash with a fresh timer, delete-account local wipe + failure safety, and offline local-only logout honesty. All Phase 1–2 tests remain green.
 
+### Done in Phase 4 (PWA offline shell, EN/ID audit & accessibility)
+
+- **Installable PWA**:
+  - `public/manifest.webmanifest` (`name`/`short_name` AzKeep, `display: standalone`, `start_url`/`scope` `/`, PNG icons `192x192`, `512x512`, and `512x512 maskable` plus brand SVG) served as `application/manifest+json` with matching `<link rel="manifest">`, theme-colour meta and Apple touch icon in the root document.
+  - `public/sw.js` precaches only static shell assets (root shell, `offline.html`, manifest, favicon/brand icons, self-hosted fonts) and keeps runtime assets in a separate cache. Service workers **never** intercept or cache `/api/*`; note data stays in the per-user IndexedDB cache, never Cache Storage. Navigations use network-first with an offline fallback to `offline.html` (honest `not cached yet` copy when a screen was never opened).
+  - **Safe updates**: a waiting service worker does not call `skipWaiting()` on its own. The in-app update banner checks the online state, pending editor edits, and every user's IndexedDB recovery drafts before allowing **Update now**; while edits or recovery drafts are pending it stays paused with honest copy and never reloads the page. Explicit update sends `SKIP_WAITING` and reloads once on `controllerchange`, with a 5-second failure path. Cached notes and recovery drafts survive the update.
+  - Settings reports the browser's real install state (`installed` / `ready` / browser-menu hint), shell cache status, and update state; the old "PWA install not available yet (Phase 4)" copy is gone.
+- **EN/ID completeness & accessibility**:
+  - Every screen, dialog, error, empty state, sync pill, quota banner, PWA/offline status and landing/auth copy has matching English and Indonesian strings in the type-checked shared dictionaries; switching language translates only the chrome and never rewrites note titles or content. No raw translation keys are shown in either locale.
+  - Audit for keyboard navigation (skip link first Tab stop, visible focus rings, logical focus order, modal focus trap with Escape/backdrop close and focus restore to the trigger), ARIA labels on icon/controls, landmarks/live regions, `prefers-reduced-motion` disabling animations/spinners, and Light/Dark/System theme persistence.
+  - WCAG A/AA contrast fixes include the dark-mode danger button token (`--on-danger`) and the modal action styling. Automated axe audits (WCAG 2.0/2.1 A+AA, 2.2 AA) across EN/ID and Light/Dark report zero violations.
+- **Backend & tests for Phase 4**:
+  - `/api/health` and scheduled housekeeping report Phase 4; migration rollback test proves a failed migration is rolled back, not recorded in `_local_migrations`, and can be retried after fixing the file without losing existing data.
+  - Unit coverage for PWA manifest/service-worker policy (no `/api/*` caching, static precache, offline fallback), i18n parity and static UI-copy audit, plus the migration recovery test.
+  - End-to-end Playwright suite (`tests/e2e/phase4.e2e.test.ts`, run inside `bun test`) covers **F01–F17** with no skipped tests: OIDC mock login/errors/reauth, owner isolation, text/checklist/Unicode, autosave/recovery drafts, offline read-only, conflicts and delete-vs-edit, sync tombstones/full resync, pinned/colour/label filters, search, trash lifecycle, export/import, multi-tab logout with pending drafts and JSON backup, PWA installability (`Page.getInstallabilityErrors` on a persistent profile), offline shell, waiting-update guard and successful update without losing drafts, EN/ID axe/keyboard/focus/reduced-motion/themes, beta quota 2,000/2,001 rejection with draft download, and account deletion/re-login blocking.
+
 ### Not built yet (later phases)
 
-Phase 4 and later are intentionally not claimed as done here: installable PWA packaging/service worker and a dedicated offline app shell, the full EN/ID accessibility audit, remote D1 deployment configuration, and production Google OAuth credentials. The UI states plainly that PWA install is not available yet (Phase 4). There is no fake login, simulated saving, E2EE claim, or Google Keep integration.
+Phase 5 and later are intentionally not claimed as done here: beta-limit performance benchmarking, hardening docs (`SECURITY.md`, `PRIVACY.md`, `README` polish), production remote D1 deployment configuration, and production Google OAuth credentials. There is no fake login, simulated saving, E2EE claim, or Google Keep integration.
 
 
 ## Stack
@@ -142,7 +158,9 @@ Optional test-only OIDC overrides (`OIDC_ISSUER`, `OIDC_AUTH_ENDPOINT`, `OIDC_TO
 
 `@cloudflare/vite-plugin`'s dev/preview transport sends requests through Miniflare's `undici` dispatcher, which Bun's `fetch()` ignores ([oven-sh/bun#39247](https://github.com/oven-sh/bun/issues/39247)). To keep `bun run dev` working under Bun, `vite.config.ts` skips the Cloudflare plugin in dev when running in Bun and Vite serves TanStack Start SSR directly. TanStack's dev runner calls the server entry with no Cloudflare bindings, so `src/server.ts` resolves `#azkeep-dev-env` to `src/server/dev-env.bun.ts` in Bun dev: it creates SQLite-backed D1 and runs all migrations (including `0003_phase3_lifecycle.sql`) via `scripts/bun-d1.ts` (batch statements such as export snapshots run with `.all()`, writes with `.run()`), and loads `.dev.vars` / env. Production builds resolve `#azkeep-dev-env` to the safe stub and always use real Cloudflare bindings.
 
-`bun run preview` is a Bun-based preview for the built Worker bundle (`dist/server/index.js` + static `dist/client`). It injects the same local SQLite D1 adapter and `.dev.vars` credentials, so Phase 1 auth/sync endpoints can be exercised locally without Node.js. For a full Miniflare runtime, `wrangler dev --config dist/server/wrangler.json` can be used where Node.js LTS is available.
+`bun run preview` is a Bun-based preview for the built Worker bundle (`dist/server/index.js` + static `dist/client`). It injects the same local SQLite D1 adapter and `.dev.vars` credentials, so auth/sync/PWA flows can be exercised locally without Node.js. For a full Miniflare runtime, `wrangler dev --config dist/server/wrangler.json` can be used where Node.js LTS is available.
+
+The E2E suite builds with `NODE_ENV=production` on purpose: Vite must inline `import.meta.env.PROD=true` so the client bundle actually registers the service worker (Bun tests set `NODE_ENV=test` by default). The suite starts `scripts/preview.ts` on an ephemeral port with the mock OIDC provider and a temporary SQLite database, drives Chromium at `/data/.cache/ms-playwright/chromium-1254/chrome-linux-arm64/chrome` (with fallback to the Playwright cache), and cleans up its processes and temp files afterwards. It never touches `.dev.vars` or the running dev database.
 
 The project pins `@cloudflare/vite-plugin` to the 1.x line (1.72.2). The 2.x line no longer reads `wrangler.jsonc` and requires a separate `cloudflare.config.ts`.
 
@@ -151,7 +169,7 @@ The project pins `@cloudflare/vite-plugin` to the 1.x line (1.72.2). The 2.x lin
 `wrangler.jsonc` is the source of truth for the Worker:
 
 - **Name:** `azkeep`; **Entry:** `src/server.ts`; **Compatibility:** `nodejs_compat`, date `2026-11-10`
-- **D1 binding:** `DB` → database `azkeep-db`, migrations in `migrations/` (`0001_initial_schema.sql`, `0002_phase1_auth_sync.sql`)
+- **D1 binding:** `DB` → database `azkeep-db`, migrations in `migrations/` (`0001_initial_schema.sql`, `0002_phase1_auth_sync.sql`, `0003_phase3_lifecycle.sql`)
 - **Cron Trigger:** `17 3 * * *` daily → `scheduled()` runs `runHousekeeping` (purge trash > 30 days, old tombstones and retain cursor, expired sessions, ledger, rate limits) and logs only aggregate counts
 - **Vars:** `APP_NAME=AzKeep`, `APP_URL=http://localhost:3000`, `ENVIRONMENT=development`
 - **Observability** and **source maps** enabled
@@ -173,7 +191,7 @@ All API responses use an envelope: success `{ "ok": true, "data": ... }`, error 
 
 | Method & path | Auth / CSRF | Purpose |
 | --- | --- | --- |
-| `GET /api/health` | public | Liveness; `{ service, phase: 2, time }`. |
+| `GET /api/health` | public | Liveness; `{ service, phase: 4, time }`. |
 | `GET /api/auth/google` | public, rate-limited | Start OIDC; 302 to Google with `state`, `nonce`, PKCE S256; 503 if unconfigured. |
 | `GET /api/auth/callback` | OAuth cookie, rate-limited | Validate state/code/ID token, upsert user by `(iss, sub)`, rotate session, redirect `/notes` or `/auth?error=cancelled\|invalid\|unavailable\|account_unavailable`. |
 | `GET /api/auth/me` | session | `{ user, quota }`. |
@@ -193,14 +211,15 @@ All API responses use an envelope: success `{ "ok": true, "data": ... }`, error 
 azkeep/
 ├─ migrations/
 │  ├─ 0001_initial_schema.sql        # initial D1 schema
-│  └─ 0002_phase1_auth_sync.sql      # session CSRF, tombstone note type, retain cursor, rate limits
-├─ public/                           # brand, self-hosted fonts, Lucide icons, favicon
+│  ├─ 0002_phase1_auth_sync.sql      # session CSRF, tombstone note type, retain cursor, rate limits
+│  └─ 0003_phase3_lifecycle.sql      # reauth, account deletion ledger, import support
+├─ public/                           # manifest.webmanifest, sw.js, offline.html, icons, brand, fonts, favicon
 ├─ scripts/
 │  ├─ bun-d1.ts                      # Bun SQLite adapter for D1 + migration runner (dev/preview/tests)
 │  └─ preview.ts                     # Bun preview for the built Worker with SQLite D1
 ├─ src/
 │  ├─ client/
-│  │  ├─ components/                 # Brand, toggles, workspace shell, note card, editor, conflict review, modal, sync pill
+│  │  ├─ components/                 # Brand, toggles, workspace shell, note card, editor, conflict review, modal, sync pill, PWA provider/banner
 │  │  ├─ lib/
 │  │  │  ├─ api.ts                   # browser API client (CSRF, timeout, offline mapping)
 │  │  │  ├─ autosave.ts              # debounced autosave controller + useNoteAutosave hook
@@ -212,9 +231,10 @@ azkeep/
 │  │  │  ├─ idb.ts                   # per-user IndexedDB cache, drafts, BroadcastChannel
 │  │  │  ├─ session.ts               # logout / account switch cleanup, tab notifications
 │  │  │  ├─ sync.ts                  # incremental sync loop + offline cache view
+│  │  │  ├─ pwa.ts                   # service-worker registration, update guard, draft scan
 │  │  │  ├─ i18n/                    # EN / ID dictionaries + translator
 │  │  │  ├─ preferences.tsx / theme.ts / utils.ts
-│  │  ├─ routes/                     # TanStack Router file routes (/, /auth, /notes, /editor/$id)
+│  │  ├─ routes/                     # TanStack Router file routes (/, /auth, /notes, /editor/$id, /collections, /settings)
 │  │  ├─ styles/                     # Mockup tokens + shell + workspace/editor/auth/conflict styles
 │  │  └─ routeTree.gen.ts            # generated by tsr
 │  ├─ server/
@@ -228,9 +248,10 @@ azkeep/
 │  └─ server.ts                      # Worker entry: Hono /api + TanStack SSR + Cron
 ├─ tests/
 │  ├─ helpers/                       # mock OIDC IdP, test harness + cookie jar
-│  ├─ unit/                          # shared contracts, i18n, theme, API smoke
+│  ├─ unit/                          # shared contracts, i18n, theme, API smoke, PWA/a11y audit, migration rollback
 │  ├─ worker/                        # auth, notes/labels/quota, conflicts, isolation, smoke
-│  └─ client/                        # IndexedDB, API/sync integration, autosave/recovery/session
+│  ├─ client/                        # IndexedDB, API/sync integration, autosave/recovery/session
+│  └─ e2e/                           # Playwright + axe E2E suite covering F01–F17 (preview + mock OIDC)
 ├─ wrangler.jsonc
 ├─ worker-configuration.d.ts         # generated by `bun run cf-typegen`
 └─ vite.config.ts
@@ -242,7 +263,7 @@ azkeep/
 - Six note colours are fixed: `default`, `sand`, `sage`, `sky`, `lavender`, `rose`.
 - Fonts are self-hosted variable woff2 files (Plus Jakarta Sans and JetBrains Mono) under the SIL Open Font License 1.1; licence texts are in `public/fonts/`.
 - Icons come from Lucide (ISC); see `public/icons/LICENSE`. Brand SVGs and the mockup reference live in `public/brand/`.
-- UI copy lives in `src/client/lib/i18n/en.ts` and `id.ts`. Both dictionaries are type-checked against the same key set, so adding an English string without its Indonesian counterpart fails typecheck.
+- UI copy lives in `src/client/lib/i18n/en.ts` and `id.ts`. Both dictionaries are type-checked against the same key set, so adding an English string without its Indonesian counterpart fails typecheck. Phase 4 audits confirm no raw keys or untranslated chrome copy remain, and language switching never mutates note content.
 
 ## Testing
 
@@ -257,17 +278,18 @@ bun run build
 
 - `tests/unit/` — shared limits/quota/schema/sanitize/theme/i18n helpers, Phase 2 pure helpers (notes search/grouping, checklist operations, editor model, status priority, active-profile pointer/conflict markers, draft JSON backups), plus the Hono API/Cron smoke tests.
 - `tests/worker/` — full Worker flows against an in-memory SQLite D1 adapter and a real local mock OIDC provider (`Bun.serve`): F01 auth/token validation/CSRF/rate limits, F02 account isolation, notes/checklists/labels/preferences, quota limits, F05 idempotent retries, F07 conflict copies, F08 tombstones/sync/housekeeping.
-- `tests/client/` — `fake-indexeddb` + real harness-backed `ApiClient`: per-user database isolation, sync page application/full resync, F05 autosave status contract, F06 offline editing/drafts/reconnect/stale responses, F07 conflict handling from the client, F13 logout/account-switch/multi-tab cleanup, and Phase 2 flows (metadata/labels/archive/search grouping, three conflict-resolution actions, delete-vs-edit/trash-vs-edit, checklist autosave, offline guard + draft rescue/discard).
+- `tests/client/` — `fake-indexeddb` + real harness-backed `ApiClient`: per-user database isolation, sync page application/full resync, F05 autosave status contract, F06 offline editing/drafts/reconnect/stale responses, F07 conflict handling from the client, F13 logout/account-switch/multi-tab cleanup, and Phase 2–3 flows (metadata/labels/archive/search grouping, three conflict-resolution actions, delete-vs-edit/trash-vs-edit, checklist autosave, offline guard + draft rescue/discard, export/import, account deletion).
+- `tests/e2e/` — Playwright + `@axe-core/playwright` against the built preview with the mock OIDC provider: all **F01–F17** flows including offline toggle, multi-tab logout, PWA installability/offline shell/safe update, axe WCAG A/AA scans in EN/ID and Light/Dark, keyboard/focus trap/reduced-motion, beta quota boundary, and account deletion/re-login blocking.
 
-Real interactive Google login still requires your own Google OAuth credentials in `.dev.vars`; the automated suite verifies the full OIDC protocol against the mock IdP. All migration and API tests run in-memory (fast) without touching the persistent dev database.
+Real interactive Google login still requires your own Google OAuth credentials in `.dev.vars` (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, optionally `AUTH_COOKIE_SECRET`; file mode `600`, gitignored, never committed or printed); the automated suite verifies the full OIDC protocol against the mock IdP. All migration and API tests run in-memory (fast) without touching the persistent dev database. Playwright Chromium is expected at the cached `chromium-1254` path (with automatic fallback to `~/.cache/ms-playwright` or `CHROMIUM_PATH` if set).
 
 ## Roadmap
 
 - **Phase 0 — Foundation:** repo, design tokens, shared contracts, Cloudflare config, D1 migration, working shell. ✅
 - **Phase 1 — Data/auth spike:** Google OIDC, sync endpoints with idempotency and revision conflict copies, IndexedDB cache, recovery drafts; tested API + client libraries. ✅
 - **Phase 2 — Core workspace:** landing/auth states, notes workspace, text/checklist editor, search, labels, conflict-resolution UI, recovery draft review, offline read-only guards. ✅
-- **Phase 3 — Collections & lifecycle:** `/collections` archive/trash UI, `/settings`, full export/import, logout-pending workflow, account deletion, purge verification.
-- **Phase 4 — PWA & audit:** service worker, full EN/ID audit, accessibility, end-to-end F01–F17 coverage.
+- **Phase 3 — Collections & lifecycle:** `/collections` archive/trash UI, `/settings`, full export/import, logout-pending workflow, account deletion, purge verification. ✅
+- **Phase 4 — PWA & audit:** manifest/service worker, offline shell, safe updates around drafts, full EN/ID audit, accessibility, end-to-end F01–F17 coverage. ✅
 - **Phase 5 — Beta readiness:** performance benchmark at beta limits, `SECURITY.md`, `PRIVACY.md`, deployment checklist.
 
 ## License

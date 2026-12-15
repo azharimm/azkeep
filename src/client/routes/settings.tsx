@@ -19,6 +19,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { Modal } from '@/client/components/modal'
+import { usePwa } from '@/client/components/pwa'
 import { SyncPill } from '@/client/components/sync-pill'
 import { WorkspaceLoadingPanel, WorkspaceOfflineScreen } from '@/client/components/workspace-state'
 import { SignOutButton, WorkspaceShell, userInitials } from '@/client/components/workspace-shell'
@@ -73,6 +74,7 @@ function SettingsPage() {
   const search = Route.useSearch()
   const navigate = useNavigate()
   const workspace = useWorkspace()
+  const pwa = usePwa()
 
   // Preferences
   const [prefMessage, setPrefMessage] = useState<PrefMessage>(null)
@@ -553,12 +555,68 @@ function SettingsPage() {
               {t('set.pwaHeading')}
             </h2>
             <div className="banner">
-              <Info className="ic" aria-hidden="true" />
+              {pwa.install.installed ? (
+                <CheckCircle2 className="ic" aria-hidden="true" />
+              ) : (
+                <Download className="ic" aria-hidden="true" />
+              )}
               <div>
-                <b>{t('set.pwaUnavailable')}</b>
+                <b>
+                  {pwa.install.installed
+                    ? t('set.pwaInstalled')
+                    : pwa.install.canInstall
+                      ? t('set.pwaInstallReady')
+                      : t('set.pwaUnavailable')}
+                </b>
                 <span className="muted">{t('set.pwaBody')}</span>
               </div>
+              {!pwa.install.installed && pwa.install.canInstall ? (
+                <div className="acts">
+                  <button
+                    type="button"
+                    className="btn primary"
+                    onClick={() => void pwa.installApp()}
+                  >
+                    <Download className="ic sm" aria-hidden="true" />
+                    {t('set.pwaInstallButton')}
+                  </button>
+                </div>
+              ) : null}
             </div>
+            {!pwa.install.installed && !pwa.install.canInstall ? (
+              <p className="hint">{t('set.pwaInstallHint')}</p>
+            ) : null}
+            <div className="banner">
+              <ShieldCheck className="ic" aria-hidden="true" />
+              <div>
+                <b>{t('set.pwaShellHeading')}</b>
+                <span className="muted">
+                  {!pwa.production
+                    ? t('set.pwaShellDevOnly')
+                    : !pwa.supported
+                      ? t('set.pwaShellUnsupported')
+                      : pwa.registered
+                        ? t('set.pwaShellReady')
+                        : t('set.pwaShellPending')}
+                </span>
+              </div>
+            </div>
+            {pwa.production && pwa.supported ? (
+              <div className="pwa-settings-row">
+                <p className="hint">
+                  {pwa.updateAvailable ? t('set.pwaUpdateWaiting') : t('set.pwaUpdateNone')}
+                </p>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => void pwa.checkForUpdate()}
+                  disabled={pwa.checking}
+                >
+                  <RefreshCw className={`ic sm${pwa.checking ? ' spin' : ''}`} aria-hidden="true" />
+                  {pwa.checking ? t('set.pwaChecking') : t('set.pwaCheckUpdate')}
+                </button>
+              </div>
+            ) : null}
             <div className="banner warn">
               <ShieldCheck className="ic" aria-hidden="true" />
               <div>
@@ -918,11 +976,14 @@ function SettingsPage() {
                           ? t('set.importOfflineBody')
                           : t('set.importFailed')}
                   </span>
-                  {'issues' in importFailure && importFailure.issues && importFailure.issues.length > 0 ? (
+                  {'issues' in importFailure &&
+                  importFailure.kind !== 'json' &&
+                  importFailure.issues &&
+                  importFailure.issues.length > 0 ? (
                     <ul className="import-issues">
                       {importFailure.issues.slice(0, 5).map((issue, index) => (
                         <li key={`${issue.path}:${index}`}>
-                          <span className="mono">{issue.path || '(root)'}</span>: {issue.message}
+                          <span className="mono">{issue.path || t('set.importRoot')}</span>: {issue.message}
                         </li>
                       ))}
                     </ul>
@@ -974,7 +1035,7 @@ function SettingsPage() {
                   type="button"
                   className="btn"
                   onClick={() => setDeleteOpen(false)}
-                  autoFocus
+                  data-modal-autofocus=""
                 >
                   {t('common.cancel')}
                 </button>
@@ -1072,7 +1133,7 @@ function SettingsPage() {
                   className="btn"
                   onClick={() => setDeleteOpen(false)}
                   disabled={deleteBusy}
-                  autoFocus
+                  data-modal-autofocus=""
                 >
                   {t('common.cancel')}
                 </button>

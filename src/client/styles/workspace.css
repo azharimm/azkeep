@@ -640,7 +640,7 @@ html.rm .spin {
   font-weight: 600;
 }
 .modal .btn.danger {
-  color: #fff;
+  color: var(--on-danger);
 }
 
 /* Auth page */

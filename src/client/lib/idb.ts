@@ -297,6 +297,62 @@ export async function clearRecoveryDrafts(userId: string): Promise<void> {
   })
 }
 
+/**
+ * Counts recovery drafts across every per-user cache on this device.
+ * Used by the PWA update guard so a worker update never activates while any
+ * account on the device still has an active recovery draft. Falls back to the
+ * supplied user IDs when IndexedDB.databases() is unavailable.
+ */
+export async function countRecoveryDraftsAcrossUsers(
+  extraUserIds: readonly string[] = [],
+): Promise<{ users: number; drafts: number }> {
+  const factory = indexedDB as IDBFactory & {
+    databases?: () => Promise<Array<{ name?: string }>>
+  }
+  const userIds = new Set<string>()
+  let listed = false
+  if (typeof factory.databases === 'function') {
+    try {
+      const databases = await factory.databases()
+      for (const database of databases) {
+        if (database.name && database.name.startsWith(USER_DB_PREFIX)) {
+          userIds.add(database.name.slice(USER_DB_PREFIX.length))
+        }
+      }
+      listed = true
+    } catch {
+      listed = false
+    }
+  }
+  if (!listed) {
+    for (const userId of extraUserIds) {
+      if (typeof userId === 'string' && userId.trim()) userIds.add(userId)
+    }
+  }
+
+  let users = 0
+  let drafts = 0
+  for (const userId of userIds) {
+    try {
+      const found = await listRecoveryDrafts(userId)
+      if (found.length > 0) {
+        users += 1
+        drafts += found.length
+      }
+    } catch {
+      // Missing or blocked databases cannot hold a readable draft for this guard.
+    }
+  }
+  return { users, drafts }
+}
+
+export async function hasPendingRecoveryDrafts(
+  extraUserIds: readonly string[] = [],
+): Promise<boolean> {
+  const result = await countRecoveryDraftsAcrossUsers(extraUserIds)
+  return result.drafts > 0
+}
+
 // ── Sync state & atomic sync application ─────────────────────────────────────
 
 export async function getSyncState(userId: string): Promise<SyncStateRecord | null> {

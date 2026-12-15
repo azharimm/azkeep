@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#A14807" />
+    <title>Offline — AzKeep</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #faf9f5;
+        --card: #ffffff;
+        --ink: #18181b;
+        --soft: #52525b;
+        --line: #e6e3d9;
+        --accent: #a14807;
+        --accent-soft: #fef3c7;
+        --ring: #a14807;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #111214;
+          --card: #1a1c20;
+          --ink: #f5f5f7;
+          --soft: #c2c5cd;
+          --line: #2a2d34;
+          --accent: #fbbf24;
+          --accent-soft: #3a2a0b;
+          --ring: #fbbf24;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        background: var(--bg);
+        color: var(--ink);
+        font: 15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      main {
+        width: min(440px, 100%);
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 22px;
+        padding: 28px;
+        box-shadow: 0 18px 48px -24px rgba(15, 23, 42, 0.35);
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        font-weight: 800;
+        font-size: 20px;
+        letter-spacing: -0.03em;
+        margin-bottom: 18px;
+      }
+      .brand b {
+        color: var(--accent);
+      }
+      .icon {
+        width: 64px;
+        height: 64px;
+        border-radius: 20px;
+        display: grid;
+        place-items: center;
+        background: var(--accent-soft);
+        color: var(--accent);
+        margin-bottom: 18px;
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 24px;
+        line-height: 1.2;
+        letter-spacing: -0.02em;
+      }
+      p {
+        margin: 0 0 16px;
+        color: var(--soft);
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+      button,
+      a {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 42px;
+        padding: 0 16px;
+        border-radius: 12px;
+        border: 1px solid var(--line);
+        background: var(--card);
+        color: var(--ink);
+        font-weight: 700;
+        font-size: 14px;
+        text-decoration: none;
+        cursor: pointer;
+      }
+      button {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: var(--card);
+      }
+      :focus-visible {
+        outline: 2px solid var(--ring);
+        outline-offset: 2px;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
+          animation: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main id="main">
+      <div class="brand" aria-label="AzKeep">
+        <svg width="30" height="30" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="g" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+              <stop offset="0" stop-color="#FBBF24" />
+              <stop offset="1" stop-color="#D97706" />
+            </linearGradient>
+          </defs>
+          <rect x="4" y="4" width="56" height="56" rx="14" fill="url(#g)" />
+          <path
+            d="M18 14h28a4 4 0 0 1 4 4v21L39 50H18a4 4 0 0 1-4-4V18a4 4 0 0 1 4-4z"
+            fill="#fff"
+          />
+          <path d="M39 39h11L39 50V39z" fill="#B45309" fill-opacity=".25" />
+        </svg>
+        <span>Az<b>Keep</b></span>
+      </div>
+      <div class="icon" aria-hidden="true">
+        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2 2l20 20" />
+          <path d="M8.5 16.5a5 5 0 0 1 7 0" />
+          <path d="M2 8.82a15 15 0 0 1 4.17-2.65" />
+          <path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76" />
+          <path d="M16.85 11.25a10 10 0 0 1 2.22 1.68" />
+          <path d="M5 13a10 10 0 0 1 5.24-2.76" />
+          <circle cx="12" cy="20" r="1" />
+        </svg>
+      </div>
+      <h1 id="offline-title">You are offline and this page is not cached yet</h1>
+      <p id="offline-body">
+        The AzKeep app shell is saved, but this screen has not been opened on this device before.
+        Reconnect once to load it; after that, cached notes can be read offline (read-only).
+      </p>
+      <div class="actions">
+        <button type="button" id="retry-btn">Try again</button>
+        <a href="/" id="home-link">Open AzKeep</a>
+      </div>
+    </main>
+    <script>
+      ;(function () {
+        var isId = (navigator.language || '').toLowerCase().indexOf('id') === 0
+        if (!isId) return
+        document.documentElement.lang = 'id'
+        document.title = 'Offline — AzKeep'
+        document.getElementById('offline-title').textContent =
+          'Kamu sedang offline dan halaman ini belum tersimpan di cache'
+        document.getElementById('offline-body').textContent =
+          'Shell aplikasi AzKeep sudah tersimpan, tetapi layar ini belum pernah dibuka di perangkat ini. Sambung internet sekali untuk memuatnya; setelah itu catatan yang ter-cache bisa dibaca offline (hanya baca).'
+        document.getElementById('retry-btn').textContent = 'Coba lagi'
+        document.getElementById('home-link').textContent = 'Buka AzKeep'
+      })()
+      document.getElementById('retry-btn').addEventListener('click', function () {
+        location.reload()
+      })
+    </script>
+  </body>
+</html>

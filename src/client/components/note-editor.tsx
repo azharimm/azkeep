@@ -50,6 +50,7 @@ import {
 import type { TranslationKey } from '@/client/lib/i18n'
 import { formatNoteTimestamp } from '@/client/lib/notes-view'
 import { usePreferences } from '@/client/lib/preferences'
+import { isEditorWorkUncommitted, setEditorDirty } from '@/client/lib/pwa'
 import type { UiSyncStatus } from '@/client/lib/status'
 import type { WorkspaceValue } from '@/client/lib/workspace'
 import {
@@ -238,6 +239,17 @@ export function NoteEditor({
     workspace.networkDown,
     workspace.reauthRequired,
   ])
+
+  // Tell the PWA update guard whenever this editor has unsaved or unresolved work.
+  const editorDirty = Boolean(
+    state &&
+      (state.inFlight || state.draftSaved || isEditorWorkUncommitted(state.status)),
+  )
+  useEffect(() => {
+    const key = `editor:${titleId ?? 'new'}`
+    setEditorDirty(key, editorDirty)
+    return () => setEditorDirty(key, false)
+  }, [editorDirty, titleId])
 
   // Promote a freshly created note to its own URL without remounting the editor.
   useEffect(() => {
@@ -1276,7 +1288,7 @@ export function NoteEditor({
             className="btn"
             onClick={() => setTrashOpen(false)}
             disabled={trashBusy}
-            autoFocus
+            data-modal-autofocus=""
           >
             {t('editor.trashCancel')}
           </button>
@@ -1307,7 +1319,7 @@ export function NoteEditor({
             className="btn"
             onClick={() => setDiscardOpen(false)}
             disabled={discardBusy}
-            autoFocus
+            data-modal-autofocus=""
           >
             {t('editor.draftDiscardCancel')}
           </button>

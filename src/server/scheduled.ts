@@ -24,7 +24,7 @@ export async function scheduled(
           event: 'cron.housekeeping',
           cron: controller.cron,
           environment: env.ENVIRONMENT,
-          phase: 3,
+          phase: 4,
           ...summary,
         }),
       )

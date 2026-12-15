@@ -44,7 +44,7 @@ button,input,textarea,select{font:inherit;color:inherit}
 .btn:hover{transform:translateY(-1px);box-shadow:var(--shadow)}.btn:active{transform:translateY(0) scale(.98)}
 .btn.primary{--bg:var(--accent);--fg:var(--on-accent);--bd:transparent;background-image:linear-gradient(180deg,color-mix(in srgb,#fff 16%,transparent),transparent);box-shadow:var(--shadow-accent)}
 .btn.ghost{--bg:transparent;--bd:transparent;box-shadow:none}.btn.ghost:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
-.btn.danger{--bg:var(--danger);--fg:#fff;--bd:transparent}
+.btn.danger{--bg:var(--danger);--fg:var(--on-danger);--bd:transparent}
 .btn.lg{min-height:48px;padding:0 var(--s5);font-size:var(--fs-md)}
 .btn[disabled],.btn.is-disabled{opacity:.5;pointer-events:none}
 @media(pointer:coarse){.btn{min-height:44px}}
@@ -135,3 +135,15 @@ html.clean .demotag{display:none}
   .sk{animation:none}
 }
 html.rm *,html.rm *::before,html.rm *::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
+
+/* PWA update banner: stays out of the way, respects safe areas, never auto-reloads. */
+.pwa-update{position:fixed;left:0;right:0;bottom:0;z-index:80;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));pointer-events:none}
+.pwa-update-inner{pointer-events:auto;max-width:720px;margin:0 auto;display:flex;gap:var(--s3);align-items:center;flex-wrap:wrap;padding:12px 14px;border:1px solid var(--line-strong);border-radius:var(--r-lg);background:var(--card);box-shadow:var(--shadow-lg)}
+.pwa-update-icon{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;flex:none;background:var(--accent-soft);color:var(--accent-ink)}
+.pwa-update-copy{flex:1 1 220px;min-width:0;display:grid;gap:2px;font-size:var(--fs-sm)}
+.pwa-update-copy b{font-size:var(--fs-sm);font-weight:700}
+.pwa-update-copy span{color:var(--ink-soft)}
+.pwa-update-acts{display:flex;gap:8px;flex:none}
+.pwa-settings-row{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);flex-wrap:wrap}
+.pwa-settings-row .hint{flex:1 1 200px}
+@media(max-width:560px){.pwa-update-acts{width:100%;justify-content:flex-end}}

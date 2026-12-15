@@ -356,7 +356,7 @@ function LabelsPanel({
             className="btn"
             onClick={() => setDeleteTarget(null)}
             disabled={busy}
-            autoFocus
+            data-modal-autofocus=""
           >
             {t('common.cancel')}
           </button>
@@ -604,7 +604,7 @@ function TrashPanel({
             className="btn"
             onClick={() => setDeleteTarget(null)}
             disabled={modalBusy}
-            autoFocus
+            data-modal-autofocus=""
           >
             {t('common.cancel')}
           </button>

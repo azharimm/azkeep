@@ -702,7 +702,7 @@ describe('F17 account deletion with fresh Google reauth, ledger tombstone, and p
       )
       expect(pending).toHaveLength(1)
       const payload = JSON.parse(String(info.mock.calls[0]?.[0]))
-      expect(payload).toMatchObject({ event: 'cron.housekeeping', cron: '17 3 * * *', phase: 3 })
+      expect(payload).toMatchObject({ event: 'cron.housekeeping', cron: '17 3 * * *', phase: 4 })
       expect(payload.accountsPurged).toBeGreaterThanOrEqual(1)
       const rawLog = String(info.mock.calls[0]?.[0])
       expect(rawLog).not.toContain('Rahasia cron hapus')
