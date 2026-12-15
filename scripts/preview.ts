@@ -6,13 +6,15 @@
  * serves dist/client and forwards every other request to the built Worker
  * bundle in dist/server/index.js.
  *
- * Phase 0 handlers only use env vars; the D1 binding is undefined here. Once
- * Phase 1 adds database-backed routes, test them through `wrangler dev` against
- * `dist/server/wrangler.json`.
+ * Phase 1 routes get a local SQLite-backed D1 binding (`.wrangler/azkeep-preview.sqlite`
+ * unless AZKEEP_PREVIEW_DB is set), migrated on startup. OAuth secrets are read
+ * from `.dev.vars` / the environment; without them auth endpoints return 503
+ * AUTH_NOT_CONFIGURED while the rest of the API remains testable.
  */
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
 import type { AppEnv } from '../src/server/env'
+import { applyMigrations, createBunSqliteD1 } from './bun-d1'
 
 const root = path.resolve(import.meta.dir, '..')
 const clientDir = path.join(root, 'dist/client')
@@ -30,10 +32,50 @@ const builtVars = existsSync(wranglerConfigPath)
       .vars ?? {})
   : {}
 
+function parseVarsFile(filePath: string): Record<string, string> {
+  if (!existsSync(filePath)) return {}
+  const vars: Record<string, string> = {}
+  for (const rawLine of readFileSync(filePath, 'utf8').split(/\r?\n/)) {
+    const line = rawLine.trim()
+    if (!line || line.startsWith('#')) continue
+    const index = line.indexOf('=')
+    if (index <= 0) continue
+    const key = line.slice(0, index).trim()
+    let value = line.slice(index + 1).trim()
+    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+      value = value.slice(1, -1)
+    }
+    if (key) vars[key] = value
+  }
+  return vars
+}
+
+const fileVars = parseVarsFile(path.join(root, '.dev.vars'))
+const pick = (key: string): string | undefined => {
+  const processValue = process.env[key]
+  if (processValue !== undefined && processValue !== '') return processValue
+  const fileValue = fileVars[key]
+  if (fileValue !== undefined && fileValue !== '') return fileValue
+  return builtVars[key]
+}
+
+const dbPath = pick('AZKEEP_PREVIEW_DB') ?? pick('AZKEEP_DEV_DB') ?? path.join(root, '.wrangler', 'azkeep-preview.sqlite')
+if (dbPath !== ':memory:') mkdirSync(path.dirname(dbPath), { recursive: true })
+const db = createBunSqliteD1(dbPath)
+applyMigrations(db, path.join(root, 'migrations'))
+
 const env = {
-  APP_NAME: builtVars.APP_NAME ?? 'AzKeep',
-  APP_URL: builtVars.APP_URL ?? 'http://localhost:3000',
-  ENVIRONMENT: builtVars.ENVIRONMENT ?? 'production',
+  DB: db as unknown as D1Database,
+  APP_NAME: pick('APP_NAME') ?? 'AzKeep',
+  APP_URL: pick('APP_URL') ?? `http://localhost:${port}`,
+  ENVIRONMENT: pick('ENVIRONMENT') ?? 'production',
+  ...(pick('GOOGLE_CLIENT_ID') ? { GOOGLE_CLIENT_ID: pick('GOOGLE_CLIENT_ID') } : {}),
+  ...(pick('GOOGLE_CLIENT_SECRET') ? { GOOGLE_CLIENT_SECRET: pick('GOOGLE_CLIENT_SECRET') } : {}),
+  ...(pick('AUTH_COOKIE_SECRET') ? { AUTH_COOKIE_SECRET: pick('AUTH_COOKIE_SECRET') } : {}),
+  ...(pick('OIDC_ISSUER') ? { OIDC_ISSUER: pick('OIDC_ISSUER') } : {}),
+  ...(pick('OIDC_AUTH_ENDPOINT') ? { OIDC_AUTH_ENDPOINT: pick('OIDC_AUTH_ENDPOINT') } : {}),
+  ...(pick('OIDC_TOKEN_ENDPOINT') ? { OIDC_TOKEN_ENDPOINT: pick('OIDC_TOKEN_ENDPOINT') } : {}),
+  ...(pick('OIDC_JWKS_ENDPOINT') ? { OIDC_JWKS_ENDPOINT: pick('OIDC_JWKS_ENDPOINT') } : {}),
 } as unknown as AppEnv
 
 const workerModule = (await import(serverEntryPath)) as {
@@ -105,6 +147,7 @@ console.log(`AzKeep built preview on http://127.0.0.1:${server.port}`)
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, () => {
     server.stop(true)
+    db.close()
     process.exit(0)
   })
 }

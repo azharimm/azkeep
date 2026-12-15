@@ -1,4 +1,10 @@
-# Copy to .dev.vars for local Cloudflare development. Never commit real values.
-# Needed from Phase 1 onward.
+# Copy to .dev.vars for local Bun dev/preview or Wrangler dev. Never commit real values.
+# Google OAuth Web client (authorized redirect URI: http://localhost:3000/api/auth/callback).
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
+# Optional dedicated HMAC secret for OAuth state cookies; falls back to GOOGLE_CLIENT_SECRET.
+AUTH_COOKIE_SECRET=
+# Local dev/preview only: SQLite files backing the D1 adapter (defaults under .wrangler/).
+# AZKEEP_DEV_DB=.wrangler/azkeep-dev.sqlite
+# AZKEEP_PREVIEW_DB=.wrangler/azkeep-preview.sqlite
+# AUTH_COOKIE_SECRET / APP_URL can also be set here for preview.

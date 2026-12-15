@@ -42,6 +42,8 @@ export const checklistItemSchema = z.strictObject({
   order: z.number().int().min(0).max(BETA_LIMITS.maxChecklistItems - 1),
 })
 
+export type ChecklistItem = z.infer<typeof checklistItemSchema>
+
 export const checklistItemsSchema = z
   .array(checklistItemSchema)
   .max(BETA_LIMITS.maxChecklistItems)
@@ -149,6 +151,8 @@ export const noteCreateSchema = z.discriminatedUnion('type', [
   createTextNoteSchema,
   createChecklistNoteSchema,
 ])
+export type NoteCreateInput = z.input<typeof noteCreateSchema>
+export type ParsedNoteCreateInput = z.infer<typeof noteCreateSchema>
 
 export const noteUpdateSchema = z
   .strictObject({
@@ -189,6 +193,8 @@ export const noteMutationMetaSchema = z.strictObject({
   operation_id: uuidSchema,
   base_revision: z.number().int().min(1),
 })
+export type NoteMutationMeta = z.infer<typeof noteMutationMetaSchema>
+export type NoteUpdateInput = z.infer<typeof noteUpdateSchema>
 
 // ── Saved note / API shape ───────────────────────────────────────────────────
 
@@ -224,6 +230,17 @@ export const noteSchema = z.discriminatedUnion('type', [
 ])
 export type Note = z.infer<typeof noteSchema>
 
+export type ConflictReason = 'revision_mismatch' | 'deleted_permanently' | 'in_trash'
+
+export type NoteUpdateResponse =
+  | { outcome: 'updated'; note: Note }
+  | {
+      outcome: 'conflict'
+      reason: ConflictReason
+      note: Note | null
+      conflict_note: Note
+    }
+
 // ── Labels ───────────────────────────────────────────────────────────────────
 
 export const labelNameSchema = z
@@ -244,6 +261,8 @@ export const labelCreateSchema = z.strictObject({
   operation_id: uuidSchema,
   name: labelNameSchema,
 })
+export type LabelCreateInput = z.infer<typeof labelCreateSchema>
+export type LabelRenameInput = z.infer<typeof labelRenameSchema>
 
 export const labelRenameSchema = z.strictObject({
   operation_id: uuidSchema,
@@ -273,12 +292,17 @@ export const userProfileSchema = z.strictObject({
   lang: localeSchema,
   theme: themeSchema,
 })
+export type UserProfile = z.infer<typeof userProfileSchema>
 
 // ── Offline recovery draft (client-side, per user_id) ────────────────────────
 
 export const recoveryDraftSchema = z.strictObject({
+  /** Owner of the draft. A draft is only ever resent under the same user ID. */
+  user_id: uuidSchema,
   note_id: uuidSchema.nullable(),
   base_revision: z.number().int().min(0),
+  /** Preserved so a retry of a timed-out request stays idempotent. */
+  operation_id: uuidSchema,
   payload: noteContentSchema,
   saved_at: isoDateTimeSchema,
 })
@@ -302,11 +326,15 @@ export const syncResponseSchema = z.strictObject({
   cursor: z.number().int().min(0),
   latest_seq: z.number().int().min(0),
   require_full_resync: z.boolean(),
+  has_more: z.boolean().default(false),
   notes: z.array(noteSchema),
   labels: z.array(labelSchema),
   deleted_label_ids: z.array(uuidSchema),
   tombstones: z.array(tombstoneSchema),
 })
+
+export type SyncResponse = z.infer<typeof syncResponseSchema>
+export type Tombstone = z.infer<typeof tombstoneSchema>
 
 // ── Versioned export / import JSON v1 ────────────────────────────────────────
 

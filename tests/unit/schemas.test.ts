@@ -302,16 +302,20 @@ describe('labels, preferences, profile, recovery draft', () => {
   test('recovery draft accepts empty checklist while editing and requires ISO timestamp', () => {
     expect(
       recoveryDraftSchema.safeParse({
+        user_id: uuid(),
         note_id: null,
         base_revision: 0,
+        operation_id: uuid(),
         payload: { type: 'checklist', title: 'Draft', items: [] },
         saved_at: '2026-12-14T10:00:00.000Z',
       }).success,
     ).toBe(true)
     expect(
       recoveryDraftSchema.safeParse({
+        user_id: uuid(),
         note_id: null,
         base_revision: 0,
+        operation_id: uuid(),
         payload: { type: 'checklist', title: 'Draft', items: [] },
         saved_at: 'now',
       }).success,

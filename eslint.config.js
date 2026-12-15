@@ -36,6 +36,13 @@ export default tseslint.config(
     },
   },
   {
+    // Test fixtures intentionally exercise untyped JSON envelopes and mock adapters.
+    files: ['tests/**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-explicit-any': 'off',
+    },
+  },
+  {
     files: ['vite.config.ts', 'eslint.config.js', 'scripts/**/*.ts'],
     languageOptions: { globals: { ...globals.node, ...globals.bun } },
   },

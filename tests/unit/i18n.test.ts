@@ -19,7 +19,7 @@ describe('i18n dictionaries', () => {
   test('Indonesian differs from English for representative UI copy', () => {
     expect(en['hero.title']).toBe('Write now, find it later.')
     expect(id['hero.title']).toBe('Tulis sekarang, temukan lagi nanti.')
-    expect(id['nav.phaseBadge']).toBe('Phase 0 · Fondasi')
+    expect(id['nav.phaseBadge']).toBe('Phase 1 · Spike data & auth')
     expect(id['theme.dark']).toBe('Gelap')
   })
 })

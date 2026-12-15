@@ -23,7 +23,7 @@ describe('Hono API on /api', () => {
     expect(response.headers.get('x-content-type-options')).toBe('nosniff')
 
     const body = (await response.json()) as Record<string, unknown>
-    expect(body).toMatchObject({ ok: true, service: 'AzKeep', phase: 0 })
+    expect(body).toMatchObject({ ok: true, service: 'AzKeep', phase: 1 })
     expect(typeof body.time).toBe('string')
     expect(Number.isNaN(Date.parse(String(body.time)))).toBe(false)
   })
@@ -45,8 +45,8 @@ describe('Hono API on /api', () => {
   })
 })
 
-describe('scheduled Cron handler (Phase 0 stub)', () => {
-  test('logs the trigger, uses waitUntil, and does no database work', async () => {
+describe('scheduled Cron handler (Phase 1 without D1 binding)', () => {
+  test('logs the skipped trigger, uses waitUntil, and does no database work', async () => {
     const info = spyOn(console, 'info').mockImplementation(() => {})
     const { ctx, pending } = fakeExecutionContext()
 
@@ -60,11 +60,9 @@ describe('scheduled Cron handler (Phase 0 stub)', () => {
       expect(info).toHaveBeenCalledTimes(1)
       const payload = JSON.parse(String(info.mock.calls[0]?.[0]))
       expect(payload).toMatchObject({
-        event: 'cron.scheduled',
-        cron: '17 3 * * *',
-        scheduledTime: 1_800_000_000_000,
+        event: 'cron.skipped',
+        reason: 'no_database_binding',
         environment: 'test',
-        phase: 0,
       })
     } finally {
       info.mockRestore()

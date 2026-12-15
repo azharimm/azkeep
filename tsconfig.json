@@ -18,6 +18,7 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": ["vite/client", "bun", "@cloudflare/workers-types"],
     "paths": {
+      "#azkeep-dev-env": ["./src/server/dev-env.stub.ts"],
       "@/*": ["./src/*"]
     }
   },

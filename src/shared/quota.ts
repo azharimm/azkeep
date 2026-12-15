@@ -88,10 +88,8 @@ export function computeNotesTotalBytes(notes: readonly QuotaNote[]): number {
   return total
 }
 
-/** Counts every note regardless of archive/trash status, matching the approved beta quota. */
-export function computeAccountQuota(notes: readonly QuotaNote[]): AccountQuota {
-  const bytes = computeNotesTotalBytes(notes)
-  const noteCount = notes.length
+/** Builds the quota summary from already-aggregated totals (used by server queries and cache state). */
+export function quotaFromTotals(noteCount: number, bytes: number): AccountQuota {
   const { maxNotesPerAccount: maxNotes, maxAccountBytes: maxBytes } = BETA_LIMITS
   const notesExceeded = noteCount > maxNotes
   const bytesExceeded = bytes > maxBytes
@@ -107,4 +105,9 @@ export function computeAccountQuota(notes: readonly QuotaNote[]): AccountQuota {
     bytesExceeded,
     exceeded: notesExceeded || bytesExceeded,
   }
+}
+
+/** Counts every note regardless of archive/trash status, matching the approved beta quota. */
+export function computeAccountQuota(notes: readonly QuotaNote[]): AccountQuota {
+  return quotaFromTotals(notes.length, computeNotesTotalBytes(notes))
 }

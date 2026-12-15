@@ -29,6 +29,7 @@ export const SYNC_STATUSES = [
   'offline_read_only',
   'reauth_required',
   'save_failed_draft_saved',
+  'save_failed',
   'conflict_saved',
   'syncing',
 ] as const
@@ -51,9 +52,16 @@ export const BETA_LIMITS = {
 
 export const TRASH_RETENTION_DAYS = 30
 export const TRASH_RETENTION_MS = TRASH_RETENTION_DAYS * 24 * 60 * 60 * 1000
+export const TOMBSTONE_RETENTION_DAYS = 30
 export const SESSION_TTL_DAYS = 30
 export const REAUTH_WINDOW_MS = 5 * 60 * 1000
 export const OPERATION_LEDGER_TTL_DAYS = 30
+export const AUTH_STATE_TTL_MS = 10 * 60 * 1000
+
+export const SESSION_COOKIE_NAME = 'azkeep_session'
+export const CSRF_COOKIE_NAME = 'azkeep_csrf'
+export const OAUTH_COOKIE_NAME = 'azkeep_oauth'
+export const CSRF_HEADER_NAME = 'x-csrf-token'
 
 export const SYNC_DEFAULT_LIMIT = 200
 export const SYNC_MAX_LIMIT = 500
@@ -67,6 +75,15 @@ export const API_ERROR_CODES = {
   CONFLICT: 'CONFLICT',
   QUOTA_EXCEEDED: 'QUOTA_EXCEEDED',
   RATE_LIMITED: 'RATE_LIMITED',
+  AUTH_NOT_CONFIGURED: 'AUTH_NOT_CONFIGURED',
   INTERNAL_ERROR: 'INTERNAL_ERROR',
+} as const
+
+/** Client-only error codes (never returned by the server). */
+export const CLIENT_ERROR_CODES = {
+  OFFLINE_READ_ONLY: 'OFFLINE_READ_ONLY',
+  NETWORK: 'NETWORK',
+  TIMEOUT: 'TIMEOUT',
+  LOCAL_STORAGE_FAILED: 'LOCAL_STORAGE_FAILED',
 } as const
 export type ApiErrorCode = (typeof API_ERROR_CODES)[keyof typeof API_ERROR_CODES]

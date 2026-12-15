@@ -2,44 +2,58 @@ import { Hono } from 'hono'
 import { secureHeaders } from 'hono/secure-headers'
 import { API_ERROR_CODES, APP_NAME } from '@/shared/constants'
 import type { AppContext } from './env'
-
-const NO_STORE = { 'Cache-Control': 'no-store' } as const
-
-function apiError(code: string, message: string) {
-  return { ok: false as const, error: { code, message } }
-}
+import { ApiHttpError, errorJson } from './http'
+import { accountRoutes } from './routes/account'
+import { authRoutes } from './routes/auth'
+import { labelsRoutes } from './routes/labels'
+import { notesRoutes } from './routes/notes'
 
 /**
  * Hono API mounted at /api/* on the same Worker as the TanStack Start app.
- * Phase 0 only exposes a liveness endpoint; auth, notes, labels and sync routes
- * arrive in later phases behind the same entry point.
+ * Phase 1 exposes Google OIDC auth, session management, conditional notes CRUD,
+ * labels, preferences, and incremental sync. Every response is no-store.
  */
 export const app = new Hono<AppContext>().basePath('/api')
 
 app.use('*', secureHeaders())
+app.use('*', async (c, next) => {
+  await next()
+  c.header('Cache-Control', 'no-store')
+})
 
 app.get('/health', (c) =>
   c.json(
     {
       ok: true,
       service: APP_NAME,
-      phase: 0,
+      phase: 1,
       time: new Date().toISOString(),
     },
     200,
-    NO_STORE,
+    { 'Cache-Control': 'no-store' },
   ),
 )
 
-app.notFound((c) => c.json(apiError(API_ERROR_CODES.NOT_FOUND, 'API route not found.'), 404, NO_STORE))
+app.route('/auth', authRoutes)
+app.route('/notes', notesRoutes)
+app.route('/labels', labelsRoutes)
+app.route('/account', accountRoutes)
+
+app.notFound((c) => errorJson(c, 404, API_ERROR_CODES.NOT_FOUND, 'API route not found.'))
 
 app.onError((error, c) => {
-  console.error('Unhandled API error:', error)
-  return c.json(
-    apiError(API_ERROR_CODES.INTERNAL_ERROR, 'Unexpected server error.'),
-    500,
-    NO_STORE,
+  if (error instanceof ApiHttpError) {
+    return errorJson(c, error.status, error.code, error.message, error.details)
+  }
+  // Log only a fixed event and error class: request bodies, titles, queries, emails,
+  // tokens, and raw SQL bound values must never reach logs.
+  console.error(
+    JSON.stringify({
+      event: 'api.error.unhandled',
+      name: error instanceof Error ? error.name : 'UnknownError',
+    }),
   )
+  return errorJson(c, 500, API_ERROR_CODES.INTERNAL_ERROR, 'Unexpected server error.')
 })
 
 export default app
