@@ -415,11 +415,26 @@ export async function applySyncPageToCache(
         await stripLabelIdsFromNotes(tx, removedLabelIds)
       }
 
-      const allNotes = await requestToPromise<Note[]>(notesStore.getAll())
-      const quota: AccountQuota = quotaFromTotals(
-        allNotes.length,
-        allNotes.reduce((total, note) => total + computeNoteByteSize(note), 0),
-      )
+      const noteDataChanged =
+        response.require_full_resync ||
+        response.notes.length > 0 ||
+        response.tombstones.some((tombstone) => tombstone.entity_type === 'note') ||
+        removedLabelIds.size > 0
+      let quota: AccountQuota
+      if (!noteDataChanged && previousOwned) {
+        // Warm empty delta: reuse the stored totals instead of reading every
+        // note (up to ~20 MiB) back out of IndexedDB on each sync.
+        quota = quotaFromTotals(
+          previousOwned.quota_usage.count,
+          previousOwned.quota_usage.bytes,
+        )
+      } else {
+        const allNotes = await requestToPromise<Note[]>(notesStore.getAll())
+        quota = quotaFromTotals(
+          allNotes.length,
+          allNotes.reduce((total, note) => total + computeNoteByteSize(note), 0),
+        )
+      }
       const record: SyncStateRecord = {
         key: 'state',
         user_id: userId,

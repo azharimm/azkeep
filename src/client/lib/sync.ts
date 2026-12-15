@@ -5,11 +5,12 @@
  */
 import { SYNC_DEFAULT_LIMIT } from '@/shared/constants'
 import { computeNoteByteSize, quotaFromTotals } from '@/shared/quota'
-import type { Note } from '@/shared/schemas'
+import type { Label, Note } from '@/shared/schemas'
 import type { ApiClient, ApiError } from './api'
 import {
   applySyncPageToCache,
   broadcastUserEvent,
+  getCachedLabels,
   getCachedNotes,
   getSyncState,
   putCachedNotes,
@@ -26,6 +27,8 @@ export interface SyncRunResult {
   state?: SyncStateRecord
   error?: ApiError
   pages?: number
+  /** False when the server returned no new notes, tombstones, or label changes. */
+  changed?: boolean
 }
 
 export interface SyncOptions {
@@ -36,6 +39,13 @@ export interface SyncOptions {
 }
 
 const inFlightSyncs = new Map<string, Promise<SyncRunResult>>()
+
+function labelFingerprint(labels: readonly Label[]): string {
+  return labels
+    .map((label) => `${label.id}\u0000${label.name}\u0000${label.updated_at}`)
+    .sort()
+    .join('\u0001')
+}
 
 /**
  * Single-flight per user: concurrent callers (timer + focus + manual refresh)
@@ -67,18 +77,38 @@ async function runSyncPages(
   let cursor = existing?.last_seq ?? 0
   let lastState: SyncStateRecord | undefined = existing ?? undefined
   let pages = 0
+  let changed = false
+  let cachedLabelFingerprint: string | null
+  try {
+    cachedLabelFingerprint = labelFingerprint(await getCachedLabels(userId))
+  } catch {
+    cachedLabelFingerprint = null
+  }
 
   for (let pageIndex = 0; pageIndex < maxPages; pageIndex += 1) {
     const result = await api.sync(cursor, limit)
     if (!result.ok) {
       if (result.status === 401) {
-        return { status: 'reauth_required', error: result.error, state: lastState, pages }
+        return { status: 'reauth_required', error: result.error, state: lastState, pages, changed }
       }
       if (result.error.code === 'OFFLINE_READ_ONLY' || result.status === null) {
-        return { status: 'offline_read_only', error: result.error, state: lastState, pages }
+        return { status: 'offline_read_only', error: result.error, state: lastState, pages, changed }
       }
-      return { status: 'error', error: result.error, state: lastState, pages }
+      return { status: 'error', error: result.error, state: lastState, pages, changed }
     }
+
+    const nextLabelFingerprint = labelFingerprint(result.data.labels)
+    if (
+      result.data.require_full_resync ||
+      result.data.notes.length > 0 ||
+      result.data.tombstones.length > 0 ||
+      result.data.deleted_label_ids.length > 0 ||
+      cachedLabelFingerprint === null ||
+      nextLabelFingerprint !== cachedLabelFingerprint
+    ) {
+      changed = true
+    }
+    cachedLabelFingerprint = nextLabelFingerprint
 
     const syncedAt = now().toISOString()
     const state = await applySyncPageToCache(userId, result.data, syncedAt)
@@ -88,7 +118,7 @@ async function runSyncPages(
     options.onPageApplied?.(state)
     if (!result.data.has_more) {
       broadcastUserEvent({ type: 'sync_complete', user_id: userId, cursor: state.last_seq, at: syncedAt })
-      return { status: 'synced', state, pages }
+      return { status: 'synced', state, pages, changed }
     }
   }
 
@@ -97,6 +127,7 @@ async function runSyncPages(
     error: { code: 'SYNC_PAGE_LIMIT', message: 'Sync did not finish within the page limit. Try again.' },
     state: lastState,
     pages,
+    changed,
   }
 }
 

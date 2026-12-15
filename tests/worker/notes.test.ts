@@ -600,7 +600,7 @@ describe('housekeeping & retention', () => {
       expect(pending).toHaveLength(1)
       expect(info).toHaveBeenCalledTimes(1)
       const payload = JSON.parse(String(info.mock.calls[0]?.[0]))
-      expect(payload).toMatchObject({ event: 'cron.housekeeping', cron: '17 3 * * *', phase: 4 })
+      expect(payload).toMatchObject({ event: 'cron.housekeeping', cron: '17 3 * * *', phase: 5 })
       expect(typeof payload.expiredTrashPurged).toBe('number')
       const rawLog = String(info.mock.calls[0]?.[0])
       expect(rawLog).not.toContain('Isi rahasia cron')

@@ -12,6 +12,7 @@
     "deploy": "bun run build && wrangler deploy --config dist/server/wrangler.json",
     "typecheck": "tsr generate && tsc --noEmit -p tsconfig.json",
     "test": "bun test tests",
+    "benchmark:beta": "bun scripts/benchmark-beta.ts",
     "lint": "eslint .",
     "cf-typegen": "wrangler types worker-configuration.d.ts --include-runtime=false --include-main-module=false",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",

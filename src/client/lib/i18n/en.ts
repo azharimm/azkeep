@@ -10,7 +10,7 @@ export const en = {
   'nav.overview': 'Overview',
   'nav.palette': 'Colours',
   'nav.next': 'What’s next',
-  'nav.phaseBadge': 'Phase 4 · PWA, audit & E2E',
+  'nav.phaseBadge': 'Phase 5 · Beta readiness',
   'nav.notes': 'Notes',
   'nav.home': 'Home',
   'nav.signIn': 'Sign in',
@@ -91,7 +91,7 @@ export const en = {
   // Footer
   'footer.license': 'AzKeep · MIT open source',
   'footer.note':
-    'Phase 4 adds an installable PWA shell, safe service-worker updates that respect pending drafts, a full EN/ID copy audit, and accessibility checks.',
+    'Phase 5 records beta-limit performance baselines and ships honest security and privacy documentation. Production deployment awaits separate approval.',
 
   // PWA update banner
   'pwa.updateRegion': 'App update',
@@ -477,7 +477,7 @@ export const en = {
   'set.privacyOwner': 'Notes are private by default and checked by owner ID on every request.',
   'set.privacyNoE2ee': 'No end-to-end encryption (E2EE) claim: the server stores and searches structured text so multi-device sync works.',
   'set.privacyDevice': 'Cached offline notes remain visible on this device until you sign out; signing out clears the local account cache.',
-  'set.privacyLicense': 'Open source / self-host (MIT) is currently a proposal and not yet finalized.',
+  'set.privacyLicense': 'Open source under the MIT licence. Self-hosting and deployment notes are in the README.',
   'set.quotaHeading': 'Beta quota & account',
   'set.quotaNotes': '{count} / {max} notes',
   'set.quotaBytes': '{bytes} / {maxBytes}',

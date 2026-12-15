@@ -165,6 +165,23 @@ export function useWorkspace(): WorkspaceValue {
       )
       const result = await syncUserNotes(uid, api)
       if (!mountedRef.current || profileRef.current?.id !== uid) return
+      const unchanged = result.status === 'synced' && result.changed === false
+      if (unchanged) {
+        // Empty delta on a warm cache: avoid re-reading ~20 MiB from IndexedDB
+        // and re-rendering every note card at the beta limit.
+        setState((prev) => {
+          if (!prev.profile || prev.profile.id !== uid) return prev
+          return {
+            ...prev,
+            syncing: false,
+            networkDown: false,
+            reauthRequired: false,
+            syncStatus: 'synced',
+            syncError: null,
+          }
+        })
+        return
+      }
       const snapshot = await readUserCache(uid).catch(() => null)
       if (!mountedRef.current || profileRef.current?.id !== uid) return
       setState((prev) => {

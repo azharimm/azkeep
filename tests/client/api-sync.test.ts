@@ -226,6 +226,7 @@ describe('client sync engine', () => {
 
     const result = await syncUserNotes(user.id, browser.api, { limit: 2 })
     expect(result.status).toBe('synced')
+    expect(result.changed).toBe(true)
     expect(result.pages).toBeGreaterThan(1)
     const state = await getSyncState(user.id)
     expect(state?.is_complete).toBe(true)
@@ -270,6 +271,7 @@ describe('client sync engine', () => {
     const callsBeforeThird = browser.state.calls
     const third = await syncUserNotes(user.id, browser.api)
     expect(third.status).toBe('synced')
+    expect(third.changed).toBe(false)
     expect(browser.state.calls - callsBeforeThird).toBe(1)
   })
 

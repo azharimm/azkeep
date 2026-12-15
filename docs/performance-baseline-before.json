@@ -1,0 +1,170 @@
+{
+  "generatedAt": "2026-12-15T04:38:00.182Z",
+  "environment": {
+    "platform": "linux-arm64",
+    "cpu": "unknown",
+    "cpuCount": 2,
+    "bun": "1.4.5",
+    "chromium": "158.0.8127.18",
+    "note": "Local built preview with Bun SQLite D1 adapter; mobile profile uses 4x CPU slowdown and 390x844 viewport. Not a remote Cloudflare D1/network measurement."
+  },
+  "dataset": {
+    "notes": 2000,
+    "checklistNotes": 200,
+    "totalStructuredBytes": 20850000,
+    "totalMiB": 19.88,
+    "betaLimitBytes": 20971520,
+    "labels": 20,
+    "noteLabelLinks": 3600,
+    "archived": 54,
+    "trashed": 24,
+    "pinned": 105,
+    "visibleActive": 1922,
+    "searchCounts": {
+      "zephyr": 20,
+      "kopi": 282,
+      "none": 0
+    }
+  },
+  "sql": {
+    "note": "Local Bun SQLite D1-compatible adapter (not remote Cloudflare D1). App search runs client-side.",
+    "page200AverageMs": 2.757,
+    "page200MedianMs": 2.219,
+    "fullSnapshotAverageMs": 50.043,
+    "deltaEmptyMedianMs": 0.048,
+    "likeSearchZephyrMedianMs": 17.487,
+    "singleNoteMedianMs": 0.025,
+    "queryPlans": {
+      "page200": [
+        "SEARCH notes USING INDEX sqlite_autoindex_notes_3 (user_id=?)"
+      ],
+      "delta": [
+        "MERGE (UNION ALL)",
+        "LEFT",
+        "SEARCH notes USING INDEX sqlite_autoindex_notes_3 (user_id=? AND seq>?)",
+        "RIGHT",
+        "SEARCH sync_tombstones USING INDEX idx_sync_tombstones_user_seq (user_id=? AND seq>?)",
+        "USE TEMP B-TREE FOR LAST TERM OF ORDER BY"
+      ],
+      "likeSearch": [
+        "SEARCH notes USING INDEX idx_notes_user_deleted (user_id=? AND deleted_at=?)",
+        "USE TEMP B-TREE FOR ORDER BY"
+      ]
+    }
+  },
+  "api": {
+    "syncFull": {
+      "pages": 10,
+      "totalMs": 1023.2,
+      "averagePageMs": 94.6,
+      "maxPageMs": 144.9,
+      "payloadBytes": 21205357,
+      "notes": 2000,
+      "perPageMs": [
+        133.1,
+        66.6,
+        84.7,
+        82,
+        68.9,
+        81.4,
+        144.9,
+        63.9,
+        115.8,
+        105
+      ]
+    },
+    "syncDeltaEmptyMs": [
+      27.1,
+      4.9,
+      7.1,
+      6.6,
+      6
+    ],
+    "singleNoteMs": [
+      21.3,
+      18.1,
+      18.3,
+      20.9,
+      21.9
+    ],
+    "singleNoteBytes": 10464
+  },
+  "profiles": [
+    {
+      "name": "mobile",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "cpuThrottle": 4,
+      "coldOpenMs": {
+        "shell": 2635.7,
+        "firstCard": 17409,
+        "allCards": 17409,
+        "synced": 17409.8
+      },
+      "warmOpenMs": {
+        "shell": 5836.7,
+        "firstCard": 5837.6,
+        "allCards": 5837.6,
+        "synced": 42697.3
+      },
+      "searchMs": {
+        "zephyr_query": {
+          "ms": 976.5,
+          "cards": 20
+        },
+        "clear_to_browse": {
+          "ms": 3563.8,
+          "cards": 1922
+        },
+        "kopi_query": {
+          "ms": 2843.7,
+          "cards": 282
+        },
+        "none_query": {
+          "ms": 1010.2,
+          "cards": 0
+        }
+      }
+    },
+    {
+      "name": "desktop",
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      },
+      "cpuThrottle": 1,
+      "coldOpenMs": {
+        "shell": 839.2,
+        "firstCard": 5807.5,
+        "allCards": 5807.5,
+        "synced": 5807.5
+      },
+      "warmOpenMs": {
+        "shell": 1519.2,
+        "firstCard": 1519.4,
+        "allCards": 1519.4,
+        "synced": 13402.2
+      },
+      "searchMs": {
+        "zephyr_query": {
+          "ms": 229.2,
+          "cards": 20
+        },
+        "clear_to_browse": {
+          "ms": 600.8,
+          "cards": 1922
+        },
+        "kopi_query": {
+          "ms": 316.9,
+          "cards": 282
+        },
+        "none_query": {
+          "ms": 1516.2,
+          "cards": 0
+        }
+      }
+    }
+  ]
+}

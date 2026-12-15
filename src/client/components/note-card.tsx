@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { Clock, GitCompare, Pin, Archive } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { memo, type ReactNode } from 'react'
 import { usePreferences } from '@/client/lib/preferences'
 import { formatNoteTimestamp, isArchived, isConflictCopy } from '@/client/lib/notes-view'
 import type { Label, Note, RecoveryDraft } from '@/shared/schemas'
@@ -8,6 +8,19 @@ import type { Label, Note, RecoveryDraft } from '@/shared/schemas'
 export interface EditorTarget {
   id: string
   conflict?: string
+}
+
+/**
+ * Cards show at most four CSS lines, so keeping the full body in the DOM only
+ * bloats layout at the 2,000-note beta limit (up to ~20 MiB of text nodes).
+ * Full content remains untouched in state, search, and the editor.
+ */
+const CARD_BODY_PREVIEW_CHARS = 400
+const CARD_ITEM_PREVIEW_CHARS = 160
+
+function previewText(value: string, maxChars: number): string {
+  if (value.length <= maxChars) return value
+  return `${value.slice(0, maxChars).trimEnd()}…`
 }
 
 function ChecklistPreview({ note }: { note: Extract<Note, { type: 'checklist' }> }) {
@@ -26,7 +39,9 @@ function ChecklistPreview({ note }: { note: Extract<Note, { type: 'checklist' }>
           <span className={`cl-box${item.checked ? ' done' : ''}`} aria-hidden="true">
             {item.checked ? '✓' : ''}
           </span>
-          <span className={item.checked ? 'cl-done-txt' : undefined}>{item.text || '—'}</span>
+          <span className={item.checked ? 'cl-done-txt' : undefined}>
+            {item.text ? previewText(item.text, CARD_ITEM_PREVIEW_CHARS) : '—'}
+          </span>
         </div>
       ))}
       <div className="cl-sep">
@@ -38,7 +53,7 @@ function ChecklistPreview({ note }: { note: Extract<Note, { type: 'checklist' }>
   )
 }
 
-export function NoteCard({
+export const NoteCard = memo(function NoteCard({
   note,
   labelsById,
   draft = null,
@@ -90,7 +105,9 @@ export function NoteCard({
 
       {note.type === 'text' ? (
         note.body.trim() ? (
-          <p className={`note-body${untitledText ? ' is-untitled' : ''}`}>{note.body}</p>
+          <p className={`note-body${untitledText ? ' is-untitled' : ''}`}>
+            {previewText(note.body, CARD_BODY_PREVIEW_CHARS)}
+          </p>
         ) : !title ? (
           <p className="note-body is-untitled">{t('ws.untitled')}</p>
         ) : null
@@ -129,4 +146,4 @@ export function NoteCard({
       </div>
     </Link>
   )
-}
+})

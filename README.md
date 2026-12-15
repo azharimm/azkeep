@@ -2,7 +2,7 @@
 
 **Write now, find it later.** Fast private notes and checklists — no collaboration, no AI, no attachments, and no Google Keep integration.
 
-AzKeep is an MIT-licensed personal notes app built in phases on Cloudflare Workers. This repository is at the **Phase 4 PWA, EN/ID audit & accessibility** milestone: on top of the Phase 1 Worker API, Phase 2 core workspace, and Phase 3 collections & data lifecycle, it adds an installable PWA with a static offline shell, safe service-worker updates around pending recovery drafts, a complete EN/ID audit, keyboard/screen-reader/contrast/reduced-motion accessibility checks, and end-to-end coverage of F01–F17.
+AzKeep is an MIT-licensed personal notes app built in phases on Cloudflare Workers. This repository is at the **Phase 5 beta-readiness** milestone: on top of the Phase 1 Worker API, Phase 2 core workspace, Phase 3 collections & data lifecycle, and Phase 4 PWA/a11y/F01–F17 coverage, it records a reproducible benchmark baseline at the beta limits (2,000 notes / 20 MiB, mobile mid-range profile), applies targeted client optimizations found by that baseline, and adds honest [SECURITY.md](./SECURITY.md) and [PRIVACY.md](./PRIVACY.md) documentation plus a production deployment checklist. Production deployment itself waits for separate release approval.
 
 ## Status
 
@@ -90,9 +90,54 @@ AzKeep is an MIT-licensed personal notes app built in phases on Cloudflare Worke
   - Unit coverage for PWA manifest/service-worker policy (no `/api/*` caching, static precache, offline fallback), i18n parity and static UI-copy audit, plus the migration recovery test.
   - End-to-end Playwright suite (`tests/e2e/phase4.e2e.test.ts`, run inside `bun test`) covers **F01–F17** with no skipped tests: OIDC mock login/errors/reauth, owner isolation, text/checklist/Unicode, autosave/recovery drafts, offline read-only, conflicts and delete-vs-edit, sync tombstones/full resync, pinned/colour/label filters, search, trash lifecycle, export/import, multi-tab logout with pending drafts and JSON backup, PWA installability (`Page.getInstallabilityErrors` on a persistent profile), offline shell, waiting-update guard and successful update without losing drafts, EN/ID axe/keyboard/focus/reduced-motion/themes, beta quota 2,000/2,001 rejection with draft download, and account deletion/re-login blocking.
 
-### Not built yet (later phases)
+### Done in Phase 5 (benchmark, beta readiness & MIT documentation)
 
-Phase 5 and later are intentionally not claimed as done here: beta-limit performance benchmarking, hardening docs (`SECURITY.md`, `PRIVACY.md`, `README` polish), production remote D1 deployment configuration, and production Google OAuth credentials. There is no fake login, simulated saving, E2EE claim, or Google Keep integration.
+- **Reproducible beta-limit benchmark** (`scripts/benchmark-beta.ts`, `bun run benchmark:beta`): seeds a deterministic account with **2,000 notes / 20,850,000 structured bytes (~19.88 MiB)**, 20 labels, 3,600 note-label links, 54 archived notes, 24 trashed notes, 105 pinned notes, 200 checklist notes and 1,922 visible browse cards into a throwaway SQLite preview database. It measures D1/SQLite query plans and timings, local Worker API sync/delta/single-note latency, and Chromium workspace open/search with a **mobile profile (390×844, 4× CPU slowdown)** plus a desktop reference. It starts/stops its own preview, mock OIDC provider, browser and temp DB; it never reads `.dev.vars` or touches dev data.
+- **Baseline recorded honestly** in [docs/performance-baseline-before.json](./docs/performance-baseline-before.json) and the post-optimization run in [docs/performance-baseline.json](./docs/performance-baseline.json); summary table below. This is a local Bun SQLite D1 adapter measurement, **not** a remote Cloudflare D1 measurement, and it runs in a 2-vCPU environment.
+- **Targeted optimizations from the baseline**:
+  - Note cards cap their visible preview text (400 chars for text bodies, 160 chars per checklist preview item) while full content remains intact in state, search, editor and exports; `NoteCard` is wrapped in `React.memo`. This cuts DOM text from up to ~20 MiB to a small preview at the beta cap.
+  - Warm empty-delta sync reuses the cached quota totals instead of reading every note back out of IndexedDB, and `useWorkspace` skips re-reading/re-rendering the full cache when the sync response has no note, tombstone, or label changes (`SyncRunResult.changed`).
+  - **No new D1 migration was needed:** `EXPLAIN QUERY PLAN` shows the 200-note page query uses the existing `(user_id, seq)` unique index with no temp sort; the combined delta query merges the existing notes unique index and `idx_sync_tombstones_user_seq`, using a temp B-tree only for the final `entity_id` tie-breaker; owner/deleted lookups use `idx_notes_user_deleted`. SQL timings are sub-millisecond to low-millisecond locally. No remote D1 or schema changes were made.
+- **Documentation**: [SECURITY.md](./SECURITY.md) (supported versions, private vulnerability reporting, threat model, auth/session/CSRF/rate-limit/owner-isolation controls, secret handling, honest non-E2EE and beta limits); [PRIVACY.md](./PRIVACY.md) (data categories, Google scopes `openid email profile`, non-E2EE, device IndexedDB cache limits, retention table, export/delete rights, permanent deletion-ledger hash); README updated with MIT licensing, benchmark baseline, scripts and deployment checklist. Settings and landing copy now reflect the MIT license and Phase 5 readiness, `/api/health` and Cron logs report `phase: 5`.
+
+### Release status
+
+Phase 0–5 are implemented and tested. **Production deployment has intentionally not been executed**: the checked-in D1 `database_id` remains a placeholder, no production Google OAuth credentials are configured in this repo, and remote D1 migrations/Cron activation wait for a separate release approval. There is no fake login, simulated saving, E2EE claim, or Google Keep integration.
+
+## Performance baseline (Phase 5)
+
+Command: `bun run benchmark:beta -- --out=docs/performance-baseline.json` (add `--no-build` to reuse `dist/`). Dataset and environment details are in the JSON files. Values below are from the recorded runs on `linux-arm64`, 2 vCPUs, Bun 1.4.5, Chromium 158.0.8127.18; local timings vary between runs on a shared machine.
+
+| Measurement | Before client optimizations | Final recorded run |
+| --- | --- | --- |
+| Mobile 390×844, 4× CPU — cold open (empty IndexedDB) to all 1,922 cards / synced | 17.41 s | 18.62 s |
+| Mobile — warm open to cards / synced | 5.84 s / 42.70 s | 6.39 s / 13.78 s |
+| Mobile — search `zephyr` (20 cards) / `kopi` (282) / clear to browse (1,922) | 0.98 s / 2.84 s / 3.56 s | 1.22 s / 2.41 s / 3.43 s |
+| Desktop 1280×900, 1× CPU — cold open to all cards | 5.81 s | 5.52 s |
+| Desktop — warm open to cards / synced | 1.52 s / 13.40 s | 2.90 s / 4.15 s |
+| Desktop — search `zephyr` / `kopi` / clear to browse | 0.23 s / 0.32 s / 0.60 s | 0.22 s / 0.29 s / 0.66 s |
+| Local SQLite — 200-note sync page median / full snapshot average / empty delta median | 2.22 ms / 50.04 ms / 0.05 ms | 5.42 ms / 55.61 ms / 0.07 ms |
+| Local SQLite — single-note lookup median / reference `LIKE` scan median (not used by app search) | 0.03 ms / 17.49 ms | 0.04 ms / 26.98 ms |
+| Local preview HTTP — full sync 10 pages, 21,205,357 bytes | 1,023 ms total (94.6 ms/page) | 2,149 ms total (198.2 ms/page) |
+| Local preview HTTP — empty delta / single note (~10.5 KB) | 4.9–27.1 ms / 18.1–21.9 ms | 9.7–22.4 ms / 27.1–64.0 ms |
+
+**Interpretation and caveats:** app search runs client-side over the cached notes, so no D1 full-text index is involved; the `LIKE` query is only a reference probe. The cold initial sync of ~20 MiB into IndexedDB remains the slowest path (dominated by 10 sequential sync pages, IDB writes/quota calculation and first render under 4× CPU throttling), while warm opens and empty-delta sync avoid re-reading/re-rendering the full cache after the optimization. These figures are a **local baseline**, not a performance guarantee for production: remote Cloudflare D1 round-trip latency, network transfer of the ~21.2 MB initial sync, real mid-range phones, and browser storage quota behavior still need measurement during a controlled beta. The benchmark script and JSON files are committed so those numbers can be reproduced or replaced with remote measurements later.
+
+## Production deployment checklist (awaiting separate release approval)
+
+**Status: not executed. Do not deploy, create remote resources, or change production DNS/secrets until a separate release approval is given.** Work through this list in order during the approved release window:
+
+- [ ] **Approve the release:** confirm target production origin, Cloudflare account/Worker, D1 database ownership, data/retention review, and rollback owner. Do not place real credentials in chat, issues, or commits.
+- [ ] **Google OAuth production client:** in Google Cloud Console configure the OAuth consent screen (external/test or published as appropriate), authorized domain and privacy/terms URLs, and a **Web application** client with authorized redirect URI `https://<production-origin>/api/auth/callback`. Request only `openid email profile`; do not enable Gmail, Drive, or other scopes. Store the client ID/secret in the team vault, not in the repo.
+- [ ] **Create/verify production D1:** run `bun x wrangler d1 create azkeep-db` (or confirm the existing production database). Replace the placeholder `database_id` in `wrangler.jsonc` with the returned ID; keep binding `DB`, `database_name: azkeep-db`, and `migrations_dir: migrations`.
+- [ ] **Set production vars:** change `APP_URL` to `https://<production-origin>` and `ENVIRONMENT` to `production` in `wrangler.jsonc` (or managed Wrangler env config); keep `APP_NAME=AzKeep`. Confirm the origin matches the OAuth redirect URI exactly and serves HTTPS only.
+- [ ] **Set Wrangler secrets:** `bun x wrangler secret put GOOGLE_CLIENT_ID`, `bun x wrangler secret put GOOGLE_CLIENT_SECRET`, and optionally `bun x wrangler secret put AUTH_COOKIE_SECRET` with a fresh high-entropy value. Verify with `bun x wrangler secret list` (names only, never values) and never commit `.dev.vars`.
+- [ ] **Apply D1 migrations:** run `bun run db:migrate:remote`; verify all files (`0001_initial_schema.sql`, `0002_phase1_auth_sync.sql`, `0003_phase3_lifecycle.sql`) are applied with `bun x wrangler d1 migrations list DB --remote`. Back up/record the D1 Time Travel bookmark before schema work.
+- [ ] **Preflight build and bundle:** `bun run typecheck`, `bun run lint`, `bun run test` (F01–F17 + unit/worker/client, no skips), `NODE_ENV=production bun run build`, and `bun x wrangler deploy --dry-run --config dist/server/wrangler.json`. Confirm no `.dev.vars` or secret values are present in the bundle/diff.
+- [ ] **Deploy after approval:** `bun run deploy` (or `bun x wrangler deploy --config dist/server/wrangler.json`). Record the deployment URL/version and any custom domain/route binding.
+- [ ] **Verify Cron active:** in Cloudflare Dashboard → Worker → Settings → Trigger events confirm the `17 3 * * *` daily Cron trigger is enabled; after 03:17 UTC (or on a manual test trigger if approved) check logs for `event: "cron.housekeeping"`, `phase: 5` and aggregate counts only. Verify housekeeping purges behave as expected in staging/test before relying on them.
+- [ ] **Production smoke test:** `GET /api/health` returns `{ ok: true, service: "AzKeep", phase: 5 }` with `Cache-Control: no-store`; real Google sign-in works with a controlled test account; cookie flags are `HttpOnly; Secure; SameSite=Lax`; create/edit/label/search/conflict/export/import smoke passes; PWA install and offline shell work; logout clears the local cache; account deletion (test account only) revokes sessions, blocks re-login, and purges within 24 hours.
+- [ ] **Monitor and rollback plan:** watch Worker errors/CPU/D1 metrics, first Cron run, and D1 storage growth during the beta ramp. Keep the previous Wrangler deployment version and D1 Time Travel bookmark ready; rotate OAuth/cookie secrets immediately if exposed. Update `README.md` with the actual production origin only after launch, and never log note contents or credentials.
 
 
 ## Stack
@@ -133,7 +178,7 @@ Open `/` for the landing page, `/auth` for sign-in states, `/notes` for the work
 1. In Google Cloud Console create an OAuth **Web application** client.
 2. Add an authorized redirect URI: `http://localhost:3000/api/auth/callback` for local dev; add `https://<your-app-origin>/api/auth/callback` for production (it must match `APP_URL` origin + `/api/auth/callback`).
 3. Put `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.dev.vars` locally, or as Wrangler secrets in production (`bun x wrangler secret put GOOGLE_CLIENT_ID`, etc.). `AUTH_COOKIE_SECRET` is an optional dedicated HMAC key for the short-lived OAuth cookie; if omitted it falls back to `GOOGLE_CLIENT_SECRET`.
-4. For production set the `APP_URL` var/secret to the public HTTPS origin and apply migrations (`bun run db:migrate:remote`).
+4. For production follow the [deployment checklist](#production-deployment-checklist-awaiting-separate-release-approval): set `APP_URL` to the public HTTPS origin, fill the real D1 `database_id`, configure Wrangler secrets, and apply migrations (`bun run db:migrate:remote`) only after release approval.
 
 Without credentials, `/api/auth/google` returns `503 AUTH_NOT_CONFIGURED` and issues no cookies. `arctic` requires HTTPS except for `localhost` OAuth redirect URIs, as usual for Google OAuth.
 
@@ -149,6 +194,7 @@ Optional test-only OIDC overrides (`OIDC_ISSUER`, `OIDC_AUTH_ENDPOINT`, `OIDC_TO
 | `bun run deploy` | Build and deploy with Wrangler using `dist/server/wrangler.json`. |
 | `bun run typecheck` | Generate the route tree and run `tsc --noEmit`. |
 | `bun run test` | Run all unit, Worker, and client tests with `bun test tests`. |
+| `bun run benchmark:beta` | Build and run the Phase 5 beta-limit benchmark (2,000 notes / ~20 MiB, mobile 4× CPU + desktop, local preview/SQLite); supports `-- --no-build`, `-- --out=path.json`, `-- --profiles=mobile,desktop`. |
 | `bun run lint` | Run ESLint. |
 | `bun run cf-typegen` | Regenerate `worker-configuration.d.ts` from `wrangler.jsonc`. |
 | `bun run db:migrate:local` | Apply migrations (including `0003_phase3_lifecycle.sql`) to the local Wrangler D1 database. |
@@ -174,14 +220,7 @@ The project pins `@cloudflare/vite-plugin` to the 1.x line (1.72.2). The 2.x lin
 - **Vars:** `APP_NAME=AzKeep`, `APP_URL=http://localhost:3000`, `ENVIRONMENT=development`
 - **Observability** and **source maps** enabled
 
-The checked-in `database_id` is a placeholder (`00000000-0000-0000-0000-000000000000`). Local migrations work with it; before deploying:
-
-```bash
-bun x wrangler d1 create azkeep-db
-# paste the returned database_id into wrangler.jsonc
-bun run db:migrate:remote
-bun run deploy
-```
+The checked-in `database_id` is a placeholder (`00000000-0000-0000-0000-000000000000`). Local migrations work with it. **Production changes are intentionally deferred:** when release is approved, follow the [production deployment checklist](#production-deployment-checklist-awaiting-separate-release-approval) to create/confirm the D1 database, replace the placeholder ID, configure Google OAuth production credentials, apply remote migrations, deploy, and verify the Cron trigger.
 
 Secrets such as `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and optionally `AUTH_COOKIE_SECRET` are kept in `.dev.vars` locally (never commit it) or Wrangler secrets in production. `bun run cf-typegen` refreshes `worker-configuration.d.ts` after changing bindings or vars.
 
@@ -191,7 +230,7 @@ All API responses use an envelope: success `{ "ok": true, "data": ... }`, error 
 
 | Method & path | Auth / CSRF | Purpose |
 | --- | --- | --- |
-| `GET /api/health` | public | Liveness; `{ service, phase: 4, time }`. |
+| `GET /api/health` | public | Liveness; `{ service, phase: 5, time }`. |
 | `GET /api/auth/google` | public, rate-limited | Start OIDC; 302 to Google with `state`, `nonce`, PKCE S256; 503 if unconfigured. |
 | `GET /api/auth/callback` | OAuth cookie, rate-limited | Validate state/code/ID token, upsert user by `(iss, sub)`, rotate session, redirect `/notes` or `/auth?error=cancelled\|invalid\|unavailable\|account_unavailable`. |
 | `GET /api/auth/me` | session | `{ user, quota }`. |
@@ -214,8 +253,10 @@ azkeep/
 │  ├─ 0002_phase1_auth_sync.sql      # session CSRF, tombstone note type, retain cursor, rate limits
 │  └─ 0003_phase3_lifecycle.sql      # reauth, account deletion ledger, import support
 ├─ public/                           # manifest.webmanifest, sw.js, offline.html, icons, brand, fonts, favicon
+├─ docs/                             # Phase 5 performance baseline JSON (before/after)
 ├─ scripts/
 │  ├─ bun-d1.ts                      # Bun SQLite adapter for D1 + migration runner (dev/preview/tests)
+│  ├─ benchmark-beta.ts              # Phase 5 beta-limit benchmark (SQLite/API + Chromium mobile/desktop)
 │  └─ preview.ts                     # Bun preview for the built Worker with SQLite D1
 ├─ src/
 │  ├─ client/
@@ -252,6 +293,8 @@ azkeep/
 │  ├─ worker/                        # auth, notes/labels/quota, conflicts, isolation, smoke
 │  ├─ client/                        # IndexedDB, API/sync integration, autosave/recovery/session
 │  └─ e2e/                           # Playwright + axe E2E suite covering F01–F17 (preview + mock OIDC)
+├─ SECURITY.md                       # threat model, reporting, controls, honest non-E2EE limits
+├─ PRIVACY.md                        # data categories, retention, rights, device cache limits
 ├─ wrangler.jsonc
 ├─ worker-configuration.d.ts         # generated by `bun run cf-typegen`
 └─ vite.config.ts
@@ -281,6 +324,8 @@ bun run build
 - `tests/client/` — `fake-indexeddb` + real harness-backed `ApiClient`: per-user database isolation, sync page application/full resync, F05 autosave status contract, F06 offline editing/drafts/reconnect/stale responses, F07 conflict handling from the client, F13 logout/account-switch/multi-tab cleanup, and Phase 2–3 flows (metadata/labels/archive/search grouping, three conflict-resolution actions, delete-vs-edit/trash-vs-edit, checklist autosave, offline guard + draft rescue/discard, export/import, account deletion).
 - `tests/e2e/` — Playwright + `@axe-core/playwright` against the built preview with the mock OIDC provider: all **F01–F17** flows including offline toggle, multi-tab logout, PWA installability/offline shell/safe update, axe WCAG A/AA scans in EN/ID and Light/Dark, keyboard/focus trap/reduced-motion, beta quota boundary, and account deletion/re-login blocking.
 
+The Phase 5 benchmark is separate from the test suite: `bun run benchmark:beta` records local data in `docs/performance-baseline.json` and does not touch `.dev.vars` or dev databases. Security and privacy behavior is documented in [SECURITY.md](./SECURITY.md) and [PRIVACY.md](./PRIVACY.md).
+
 Real interactive Google login still requires your own Google OAuth credentials in `.dev.vars` (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, optionally `AUTH_COOKIE_SECRET`; file mode `600`, gitignored, never committed or printed); the automated suite verifies the full OIDC protocol against the mock IdP. All migration and API tests run in-memory (fast) without touching the persistent dev database. Playwright Chromium is expected at the cached `chromium-1254` path (with automatic fallback to `~/.cache/ms-playwright` or `CHROMIUM_PATH` if set).
 
 ## Roadmap
@@ -290,7 +335,7 @@ Real interactive Google login still requires your own Google OAuth credentials i
 - **Phase 2 — Core workspace:** landing/auth states, notes workspace, text/checklist editor, search, labels, conflict-resolution UI, recovery draft review, offline read-only guards. ✅
 - **Phase 3 — Collections & lifecycle:** `/collections` archive/trash UI, `/settings`, full export/import, logout-pending workflow, account deletion, purge verification. ✅
 - **Phase 4 — PWA & audit:** manifest/service worker, offline shell, safe updates around drafts, full EN/ID audit, accessibility, end-to-end F01–F17 coverage. ✅
-- **Phase 5 — Beta readiness:** performance benchmark at beta limits, `SECURITY.md`, `PRIVACY.md`, deployment checklist.
+- **Phase 5 — Beta readiness:** performance benchmark at beta limits, targeted client optimizations, `SECURITY.md`, `PRIVACY.md`, MIT documentation, deployment checklist. ✅ (production deploy awaits separate approval)
 
 ## License
 

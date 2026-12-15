@@ -29,7 +29,7 @@ app.get('/health', (c) =>
     {
       ok: true,
       service: APP_NAME,
-      phase: 4,
+      phase: 5,
       time: new Date().toISOString(),
     },
     200,

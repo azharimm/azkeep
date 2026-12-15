@@ -12,7 +12,7 @@ export const id = {
   'nav.overview': 'Ringkasan',
   'nav.palette': 'Warna',
   'nav.next': 'Berikutnya',
-  'nav.phaseBadge': 'Phase 4 · PWA, audit & E2E',
+  'nav.phaseBadge': 'Phase 5 · Kesiapan beta',
   'nav.notes': 'Catatan',
   'nav.home': 'Beranda',
   'nav.signIn': 'Masuk',
@@ -93,7 +93,7 @@ export const id = {
   // Footer
   'footer.license': 'AzKeep · open source MIT',
   'footer.note':
-    'Phase 4 menambahkan app shell PWA yang bisa dipasang, pembaruan service worker aman yang menghormati draf tertunda, audit salinan EN/ID menyeluruh, dan pemeriksaan aksesibilitas.',
+    'Phase 5 mencatat baseline performa batas beta dan menyiapkan dokumentasi keamanan serta privasi yang jujur. Deployment produksi menunggu persetujuan terpisah.',
 
   // Banner pembaruan PWA
   'pwa.updateRegion': 'Pembaruan aplikasi',
@@ -479,7 +479,7 @@ export const id = {
   'set.privacyOwner': 'Catatan bersifat privat secara bawaan dan diperiksa berdasarkan ID pemilik di setiap permintaan.',
   'set.privacyNoE2ee': 'Tidak ada klaim enkripsi ujung-ke-ujung (E2EE): server menyimpan dan mencari teks terstruktur agar sinkron multi-perangkat berjalan.',
   'set.privacyDevice': 'Catatan offline yang di-cache tetap terlihat di perangkat ini sampai kamu keluar; keluar membersihkan cache akun lokal.',
-  'set.privacyLicense': 'Open source / self-host (MIT) saat ini masih usulan dan belum final.',
+  'set.privacyLicense': 'Sumber terbuka dengan lisensi MIT. Catatan self-host dan deployment ada di README.',
   'set.quotaHeading': 'Kuota beta & akun',
   'set.quotaNotes': '{count} / {max} catatan',
   'set.quotaBytes': '{bytes} / {maxBytes}',
